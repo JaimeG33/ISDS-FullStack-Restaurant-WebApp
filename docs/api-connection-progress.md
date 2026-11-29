@@ -8,7 +8,7 @@ The browser-to-database implementation is operational locally and on the isolate
 - API base: https://z0l6941rtl.execute-api.us-east-2.amazonaws.com
 - Local page: http://localhost:5173/#/menu (start Vite if not running).
 - Verified in a real browser at both origins: Classic Cheeseburger, Standard, decimal price `6.49`, catalog version `1`.
-- Remaining manual acceptance check: developer compares the product/version using the read-only Workbench query in docs/aws-api-setup.md. User was asked; no confirmation received yet. Do not treat this as completed.
+- COMPLETE: user independently ran both read-only Workbench queries and confirmed exact agreement: MenuItemID101, Classic Cheeseburger, VariantID201, Standard, price6.49, public_catalog version1. The connection-test milestone is accepted.
 
 ### Resource inventory
 
@@ -29,7 +29,7 @@ API CORS and Lambda ALLOWED_ORIGINS both contain exactly `http://localhost:5173`
 ### Next session and rollback
 
 1. Read this current outcome before the chronological checkpoints below.
-2. Confirm the pending Workbench comparison, then discuss the separate full-catalog/menu milestone with the user before starting it.
+2. Connection-test acceptance is complete. Discuss and plan the separate full-catalog/menu milestone with the user before starting it.
 3. Local dev: `npm run dev -- --port 5173 --strictPort`; ignored frontend/.env.local already points to the API and enables the panel. No local backend is needed to test the deployed API.
 4. To hide the panel, set VITE_SHOW_CONNECTION_TEST=false only for the test branch and rebuild (and update local config/restart Vite). To stop public API access, remove its stage/routes or narrowly scoped invoke permissions; do not alter RDS to simulate failures.
 5. Lambda code updates still use the existing ZIP build/upload path; pushing frontend commits does not deploy Lambda. Do not enable paid features or change quotas as part of this milestone.
@@ -58,11 +58,11 @@ Browser -> API Gateway HTTP API -> existing Lambda -> RDS TheBurgerLab. Lambda r
 3. COMPLETE: API routes, integration, scoped permissions, both origins, throttling, and actual access-log delivery.
 4. COMPLETE: direct HTTPS tests and local real-browser panel verification.
 5. COMPLETE: isolated Amplify deployment job1 and hosted real-browser panel verification.
-6. PARTIAL: frontend lint/build, 8 backend tests, backend build, targeted bundle scan and browser checks passed. Independent Workbench comparison pending user confirmation.
+6. COMPLETE: frontend lint/build, 8 backend tests, backend build, targeted bundle scan, browser checks, and user-confirmed independent Workbench comparison passed.
 
 ## Resume instructions
 
-Inspect actual AWS state before repeating mutations. Use AWS MCP for cloud operations. Do not print secret values or real env-file contents. Do not deploy main or recreate the API. Remaining acceptance action: independent Workbench comparison. Earlier entries below are historical, not instructions to repeat completed steps.
+Inspect actual AWS state before repeating mutations. Use AWS MCP for cloud operations. Do not print secret values or real env-file contents. Do not deploy main or recreate the API. No remaining acceptance actions for the connection-test milestone. Earlier entries below are historical, not instructions to repeat completed steps.
 
 ### Checkpoint: logging and API shell
 - COMPLETE: Lambda log retention set to7 days.
@@ -129,3 +129,6 @@ Inspect actual AWS state before repeating mutations. Use AWS MCP for cloud opera
 - Main still has only its previous jobs (latest job2 from October25); main Git ref remains abcec07f68baa2add1b0819f51f566ee497c88e3.
 - Implementation and checkpoint docs pushed at cd93f72 and edbb027. Final documentation-only push may trigger another frontend build; runtime code/configuration is identical to verified job1.
 - No outstanding implementation changes. One acceptance confirmation remains: independent Workbench product/version comparison by the developer. No database rows, schema, seeds, passwords, networking, memory/runtime, shared concurrency quota, or main hosting settings were changed by this implementation.
+
+### Final acceptance — user confirmation
+The user ran both Workbench SELECT queries and confirmed the exact expected product, variant, price, and catalog version. All acceptance checks for the connection-test milestone are complete. Next milestone is planning full database-backed menu integration; no new implementation or cloud changes authorized by this confirmation alone.
