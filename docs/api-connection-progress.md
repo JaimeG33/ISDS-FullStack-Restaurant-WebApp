@@ -1,5 +1,39 @@
 # BurgerLab API connection progress
 
+## Current outcome (2026-11-28, America/Los_Angeles)
+
+The browser-to-database implementation is operational locally and on the isolated Amplify branch. Full menu conversion has NOT begun. Only the separate connection panel reads live data.
+
+- Test site: https://database-implementation.d3hphetax4mmzy.amplifyapp.com/#/menu
+- API base: https://z0l6941rtl.execute-api.us-east-2.amazonaws.com
+- Local page: http://localhost:5173/#/menu (start Vite if not running).
+- Verified in a real browser at both origins: Classic Cheeseburger, Standard, decimal price `6.49`, catalog version `1`.
+- Remaining manual acceptance check: developer compares the product/version using the read-only Workbench query in docs/aws-api-setup.md. User was asked; no confirmation received yet. Do not treat this as completed.
+
+### Resource inventory
+
+| Resource | Identifier / settings | Purpose |
+| --- | --- | --- |
+| HTTP API | burgerlab-catalog / z0l6941rtl | Public HTTPS front door for catalog reads |
+| Integration | uqhqdcp, AWS_PROXY, payload2, timeout25s | Invoke the existing handler using its expected event format |
+| Routes | g3aj0of: GET /api/health; t72u727: GET /api/catalog/connection-test | Explicit read-only surface; no catch-all or writes |
+| API stage | $default; automatic deployment; default route rate2/s, burst2 | Simple URL and best-effort traffic control |
+| Lambda | burgerlab-catalog-api; existing code unchanged in this implementation | Query RDS using the reader secret and verified TLS |
+| Lambda invocation policy additions | BurgerLabHttpHealth, BurgerLabHttpCatalogTest | API/stage/GET-path/source-account scoped invocation |
+| Log groups | /aws/lambda/burgerlab-catalog-api and /aws/apigateway/burgerlab-catalog; both7 days | Recent sanitized diagnostic and request metadata |
+| Amplify | d3hphetax4mmzy / database-implementation; DEVELOPMENT | Isolated frontend build with public API URL and panel enabled |
+| Unchanged production | main / https://main.d3hphetax4mmzy.amplifyapp.com | Existing menu remains unchanged |
+
+API CORS and Lambda ALLOWED_ORIGINS both contain exactly `http://localhost:5173` and `https://database-implementation.d3hphetax4mmzy.amplifyapp.com`. GET/OPTIONS allowed; credentials disabled. Other Lambda env values were preserved. Anonymous access is intentional for public catalog data; CORS is not authentication.
+
+### Next session and rollback
+
+1. Read this current outcome before the chronological checkpoints below.
+2. Confirm the pending Workbench comparison, then discuss the separate full-catalog/menu milestone with the user before starting it.
+3. Local dev: `npm run dev -- --port 5173 --strictPort`; ignored frontend/.env.local already points to the API and enables the panel. No local backend is needed to test the deployed API.
+4. To hide the panel, set VITE_SHOW_CONNECTION_TEST=false only for the test branch and rebuild (and update local config/restart Vite). To stop public API access, remove its stage/routes or narrowly scoped invoke permissions; do not alter RDS to simulate failures.
+5. Lambda code updates still use the existing ZIP build/upload path; pushing frontend commits does not deploy Lambda. Do not enable paid features or change quotas as part of this milestone.
+
 ## Purpose and authorization
 
 2026-11-28 (America/Los_Angeles): user approved implementing the browser connection-test milestone with incremental recovery notes and high guidance. Keep main and its hosted site unchanged. Work on database-implementation. No schema/seed changes, full-menu replacement, paid-plan upgrade, or GitHub-to-Lambda automation.
@@ -21,14 +55,14 @@ Browser -> API Gateway HTTP API -> existing Lambda -> RDS TheBurgerLab. Lambda r
 
 1. COMPLETE: baseline verification. AWS MCP GetCallerIdentity succeeded for the expected project. Local diagnostic changes and untracked handoff existed before this implementation; preserve them.
 2. COMPLETE: Lambda log retention 7 days.
-3. COMPLETE: API routes, integration, scoped permissions, localhost CORS, throttling, and access logs. Hosted origin remains pending.
-4. PARTIAL: direct HTTPS tests passed; local browser panel not yet verified.
-5. PENDING: isolated Amplify branch deployment and browser test.
-6. PARTIAL: frontend lint/build, 8 backend tests, and backend build passed before interruption. Browser/security checks and independent data comparison pending.
+3. COMPLETE: API routes, integration, scoped permissions, both origins, throttling, and actual access-log delivery.
+4. COMPLETE: direct HTTPS tests and local real-browser panel verification.
+5. COMPLETE: isolated Amplify deployment job1 and hosted real-browser panel verification.
+6. PARTIAL: frontend lint/build, 8 backend tests, backend build, targeted bundle scan and browser checks passed. Independent Workbench comparison pending user confirmation.
 
 ## Resume instructions
 
-Inspect actual AWS state before repeating mutations. Record newly created resource IDs immediately here. Use AWS MCP for cloud operations. Do not print secret values or real env-file contents. Do not deploy main. Next action: browser verification, then isolated Amplify branch deployment. Do not recreate the API.
+Inspect actual AWS state before repeating mutations. Use AWS MCP for cloud operations. Do not print secret values or real env-file contents. Do not deploy main or recreate the API. Remaining acceptance action: independent Workbench comparison. Earlier entries below are historical, not instructions to repeat completed steps.
 
 ### Checkpoint: logging and API shell
 - COMPLETE: Lambda log retention set to7 days.
@@ -68,3 +102,24 @@ Inspect actual AWS state before repeating mutations. Record newly created resour
 - Main Git ref before work: abcec07f68baa2add1b0819f51f566ee497c88e3. Main Amplify latest deployment job2 remains the baseline.
 - Independent Workbench comparison requested from user; pending, do not claim it was performed.
 - NEXT: push reviewed diagnostics/docs on database-implementation and start isolated Amplify build. Local browser harness is ignored, not included in deployment or commits.
+
+### Checkpoint: source published and deployment requested
+- Reviewed diagnostic source/tests and setup docs committed/pushed as cd93f72 to database-implementation only.
+- Started Amplify RELEASE build for database-implementation. Auto-build still off while initial validation is underway. Inspect job status before starting another job.
+
+### Checkpoint: deploy running and limit checks
+- Amplify test-branch job1 RUNNING; do not start a duplicate.
+- Lambda configuration update Successful/Active.
+- A bounded eight-request health burst returned eight200s. Throttle remains configured2rps/burst2 but AWS applies it best effort; no hard-limit behavior claimed. Browser429 behavior was validated with interception.
+- Checking access-log delivery separately; configuration alone is insufficient evidence of delivery.
+
+### Checkpoint: access logs and main isolation verified
+- CloudWatch GetLogEvents confirmed actual health/catalog200 entries. Fields are requestId, integrationRequestId, route, status, latencyMs; integrationRequestId matches Lambda's response requestId.
+- Main site opened in Microsoft Edge: The Burger Lab title, existing menu visible, zero connection-test panels.
+- Amplify test-branch job1 still building. Next action is poll job1 then run hosted browser harness; do not recreate resources or redeploy main.
+
+### Checkpoint: hosted browser verification passed
+- Amplify database-implementation job1 BUILD/DEPLOY/VERIFY all SUCCEED; source pushed at cd93f72. No main build started.
+- Headless Edge loaded test branch and displayed real product/variant/price/version. One mount request, one Retry request, both200/no-store. Empty/503/429 simulated states passed on hosted page too.
+- Frontend implementation itself did not need edits: existing panel was enabled by build configuration. Normal skeleton menu still uses static data.
+- Final actions: save/push this handoff, enable test-branch frontend auto-build, verify main job/ref unchanged. Auto-build is only for Amplify frontend, not Lambda.
