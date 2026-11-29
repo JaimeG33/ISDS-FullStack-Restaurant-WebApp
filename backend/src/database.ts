@@ -3,6 +3,7 @@ import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-sec
 import { createPool, type Pool } from 'mysql2/promise'
 import { catalogResponse, connectionTestSql, type CatalogRow } from './catalog.js'
 import { DatabaseDiagnosticError, databaseStep } from './diagnostics.js'
+import { queryFullCatalog } from './full-catalog.js'
 
 const credentialTtlMs = 5 * 60 * 1000
 const secrets = new SecretsManagerClient({
@@ -90,4 +91,21 @@ export async function closeDatabase() {
   await pending
   await pool?.end()
   pool = undefined
+}
+
+export function readFullCatalog() {
+  const result = pending.then(async () => {
+    const database = await getPool()
+    const connection = await database.getConnection()
+    try {
+      return await databaseStep('database_query', () => queryFullCatalog(connection))
+    } catch (error) {
+      expiresAt = 0
+      throw error
+    } finally {
+      connection.release()
+    }
+  })
+  pending = result.catch(() => undefined)
+  return result
 }

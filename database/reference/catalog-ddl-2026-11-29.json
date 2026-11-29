@@ -1,0 +1,367 @@
+{
+  "capturedAt": "2026-11-29T17:18:27.958Z",
+  "identity": [
+    {
+      "databaseName": "TheBurgerLab",
+      "lowerCaseTableNames": "0",
+      "mysqlVersion": "8.4.11"
+    }
+  ],
+  "scope": {
+    "schema": "TheBurgerLab",
+    "tableNames": [
+      "CATALOG_VERSION",
+      "IMAGE_ASSET",
+      "INGREDIENT",
+      "MENU_ITEM",
+      "MENU_ITEM_ALLOWED_MODIFICATION",
+      "MENU_ITEM_IMAGE",
+      "MENU_ITEM_VARIANT",
+      "RECIPE_INGREDIENT",
+      "UI_IMAGE_ASSIGNMENT"
+    ],
+    "access": "existing catalog reader; read-only SHOW CREATE TABLE and information_schema queries",
+    "visibility": "limited to granted catalog tables; no broader-schema completeness claim"
+  },
+  "ddl": [
+    {
+      "tableName": "CATALOG_VERSION",
+      "createTable": "CREATE TABLE `CATALOG_VERSION` (\n  `CatalogKey` varchar(50) NOT NULL,\n  `Version` bigint unsigned NOT NULL DEFAULT '1',\n  `UpdatedAt` datetime(6) NOT NULL,\n  PRIMARY KEY (`CatalogKey`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"
+    },
+    {
+      "tableName": "IMAGE_ASSET",
+      "createTable": "CREATE TABLE `IMAGE_ASSET` (\n  `ImageID` int unsigned NOT NULL,\n  `AssetPath` varchar(512) NOT NULL,\n  `AltText` varchar(255) DEFAULT NULL,\n  `MimeType` varchar(50) NOT NULL,\n  `Width` int unsigned DEFAULT NULL,\n  `Height` int unsigned DEFAULT NULL,\n  `FileSizeBytes` int unsigned DEFAULT NULL,\n  `IsActive` tinyint(1) NOT NULL DEFAULT '1',\n  PRIMARY KEY (`ImageID`),\n  UNIQUE KEY `AssetPath` (`AssetPath`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"
+    },
+    {
+      "tableName": "INGREDIENT",
+      "createTable": "CREATE TABLE `INGREDIENT` (\n  `IngredientID` int unsigned NOT NULL,\n  `Name` varchar(150) NOT NULL,\n  `UsageUnit` varchar(30) NOT NULL,\n  `PurchaseUnit` varchar(30) NOT NULL,\n  `UsageUnitsPerPurchase` decimal(12,4) NOT NULL DEFAULT '1.0000',\n  `AllergenInfo` varchar(255) DEFAULT NULL,\n  `IsActive` tinyint(1) NOT NULL DEFAULT '1',\n  PRIMARY KEY (`IngredientID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"
+    },
+    {
+      "tableName": "MENU_ITEM",
+      "createTable": "CREATE TABLE `MENU_ITEM` (\n  `MenuItemID` int unsigned NOT NULL,\n  `Name` varchar(150) NOT NULL,\n  `Description` text,\n  `Category` varchar(80) NOT NULL,\n  `Status` varchar(30) NOT NULL,\n  PRIMARY KEY (`MenuItemID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"
+    },
+    {
+      "tableName": "MENU_ITEM_ALLOWED_MODIFICATION",
+      "createTable": "CREATE TABLE `MENU_ITEM_ALLOWED_MODIFICATION` (\n  `RuleID` int unsigned NOT NULL,\n  `MenuItemID` int unsigned NOT NULL,\n  `IngredientID` int unsigned NOT NULL,\n  `CanAdd` tinyint(1) NOT NULL,\n  `CanRemove` tinyint(1) NOT NULL,\n  `MinFinalQty` decimal(10,3) NOT NULL,\n  `MaxFinalQty` decimal(10,3) NOT NULL,\n  `AddPricePerUnit` decimal(10,2) NOT NULL DEFAULT '0.00',\n  `RemovePricePerUnit` decimal(10,2) NOT NULL DEFAULT '0.00',\n  `AddedPrepSecPerUnit` int unsigned NOT NULL DEFAULT '0',\n  `RemovedPrepSecPerUnit` int unsigned NOT NULL DEFAULT '0',\n  `IsAvailable` tinyint(1) NOT NULL,\n  PRIMARY KEY (`RuleID`),\n  KEY `MenuItemID` (`MenuItemID`),\n  KEY `IngredientID` (`IngredientID`),\n  CONSTRAINT `MENU_ITEM_ALLOWED_MODIFICATION_ibfk_1` FOREIGN KEY (`MenuItemID`) REFERENCES `MENU_ITEM` (`MenuItemID`),\n  CONSTRAINT `MENU_ITEM_ALLOWED_MODIFICATION_ibfk_2` FOREIGN KEY (`IngredientID`) REFERENCES `INGREDIENT` (`IngredientID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"
+    },
+    {
+      "tableName": "MENU_ITEM_IMAGE",
+      "createTable": "CREATE TABLE `MENU_ITEM_IMAGE` (\n  `MenuItemID` int unsigned NOT NULL,\n  `ImageID` int unsigned NOT NULL,\n  `IsPrimary` tinyint(1) NOT NULL DEFAULT '0',\n  `DisplayOrder` int unsigned NOT NULL DEFAULT '0',\n  PRIMARY KEY (`MenuItemID`,`ImageID`),\n  KEY `ImageID` (`ImageID`),\n  CONSTRAINT `MENU_ITEM_IMAGE_ibfk_1` FOREIGN KEY (`MenuItemID`) REFERENCES `MENU_ITEM` (`MenuItemID`),\n  CONSTRAINT `MENU_ITEM_IMAGE_ibfk_2` FOREIGN KEY (`ImageID`) REFERENCES `IMAGE_ASSET` (`ImageID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"
+    },
+    {
+      "tableName": "MENU_ITEM_VARIANT",
+      "createTable": "CREATE TABLE `MENU_ITEM_VARIANT` (\n  `VariantID` int unsigned NOT NULL,\n  `MenuItemID` int unsigned NOT NULL,\n  `VariantName` varchar(50) NOT NULL,\n  `Price` decimal(10,2) NOT NULL,\n  `BasePrepSeconds` int unsigned NOT NULL DEFAULT '0',\n  `IsDefault` tinyint(1) NOT NULL DEFAULT '0',\n  `IsAvailable` tinyint(1) NOT NULL DEFAULT '1',\n  `DisplayOrder` int unsigned NOT NULL DEFAULT '0',\n  PRIMARY KEY (`VariantID`),\n  KEY `MenuItemID` (`MenuItemID`),\n  CONSTRAINT `MENU_ITEM_VARIANT_ibfk_1` FOREIGN KEY (`MenuItemID`) REFERENCES `MENU_ITEM` (`MenuItemID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"
+    },
+    {
+      "tableName": "RECIPE_INGREDIENT",
+      "createTable": "CREATE TABLE `RECIPE_INGREDIENT` (\n  `RecipeIngredientID` int unsigned NOT NULL,\n  `VariantID` int unsigned NOT NULL,\n  `IngredientID` int unsigned NOT NULL,\n  `QuantityRequired` decimal(10,3) NOT NULL,\n  PRIMARY KEY (`RecipeIngredientID`),\n  KEY `VariantID` (`VariantID`),\n  KEY `IngredientID` (`IngredientID`),\n  CONSTRAINT `RECIPE_INGREDIENT_ibfk_1` FOREIGN KEY (`VariantID`) REFERENCES `MENU_ITEM_VARIANT` (`VariantID`),\n  CONSTRAINT `RECIPE_INGREDIENT_ibfk_2` FOREIGN KEY (`IngredientID`) REFERENCES `INGREDIENT` (`IngredientID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"
+    },
+    {
+      "tableName": "UI_IMAGE_ASSIGNMENT",
+      "createTable": "CREATE TABLE `UI_IMAGE_ASSIGNMENT` (\n  `ImageRole` varchar(80) NOT NULL,\n  `ImageID` int unsigned NOT NULL,\n  PRIMARY KEY (`ImageRole`),\n  KEY `ImageID` (`ImageID`),\n  CONSTRAINT `UI_IMAGE_ASSIGNMENT_ibfk_1` FOREIGN KEY (`ImageID`) REFERENCES `IMAGE_ASSET` (`ImageID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"
+    }
+  ],
+  "indexes": [
+    {
+      "tableName": "CATALOG_VERSION",
+      "indexName": "PRIMARY",
+      "nonUnique": 0,
+      "sequenceInIndex": 1,
+      "columnName": "CatalogKey",
+      "collation": "A",
+      "prefixLength": null,
+      "nullable": "",
+      "indexType": "BTREE",
+      "isVisible": "YES",
+      "expression": null
+    },
+    {
+      "tableName": "IMAGE_ASSET",
+      "indexName": "AssetPath",
+      "nonUnique": 0,
+      "sequenceInIndex": 1,
+      "columnName": "AssetPath",
+      "collation": "A",
+      "prefixLength": null,
+      "nullable": "",
+      "indexType": "BTREE",
+      "isVisible": "YES",
+      "expression": null
+    },
+    {
+      "tableName": "IMAGE_ASSET",
+      "indexName": "PRIMARY",
+      "nonUnique": 0,
+      "sequenceInIndex": 1,
+      "columnName": "ImageID",
+      "collation": "A",
+      "prefixLength": null,
+      "nullable": "",
+      "indexType": "BTREE",
+      "isVisible": "YES",
+      "expression": null
+    },
+    {
+      "tableName": "INGREDIENT",
+      "indexName": "PRIMARY",
+      "nonUnique": 0,
+      "sequenceInIndex": 1,
+      "columnName": "IngredientID",
+      "collation": "A",
+      "prefixLength": null,
+      "nullable": "",
+      "indexType": "BTREE",
+      "isVisible": "YES",
+      "expression": null
+    },
+    {
+      "tableName": "MENU_ITEM",
+      "indexName": "PRIMARY",
+      "nonUnique": 0,
+      "sequenceInIndex": 1,
+      "columnName": "MenuItemID",
+      "collation": "A",
+      "prefixLength": null,
+      "nullable": "",
+      "indexType": "BTREE",
+      "isVisible": "YES",
+      "expression": null
+    },
+    {
+      "tableName": "MENU_ITEM_ALLOWED_MODIFICATION",
+      "indexName": "IngredientID",
+      "nonUnique": 1,
+      "sequenceInIndex": 1,
+      "columnName": "IngredientID",
+      "collation": "A",
+      "prefixLength": null,
+      "nullable": "",
+      "indexType": "BTREE",
+      "isVisible": "YES",
+      "expression": null
+    },
+    {
+      "tableName": "MENU_ITEM_ALLOWED_MODIFICATION",
+      "indexName": "MenuItemID",
+      "nonUnique": 1,
+      "sequenceInIndex": 1,
+      "columnName": "MenuItemID",
+      "collation": "A",
+      "prefixLength": null,
+      "nullable": "",
+      "indexType": "BTREE",
+      "isVisible": "YES",
+      "expression": null
+    },
+    {
+      "tableName": "MENU_ITEM_ALLOWED_MODIFICATION",
+      "indexName": "PRIMARY",
+      "nonUnique": 0,
+      "sequenceInIndex": 1,
+      "columnName": "RuleID",
+      "collation": "A",
+      "prefixLength": null,
+      "nullable": "",
+      "indexType": "BTREE",
+      "isVisible": "YES",
+      "expression": null
+    },
+    {
+      "tableName": "MENU_ITEM_IMAGE",
+      "indexName": "ImageID",
+      "nonUnique": 1,
+      "sequenceInIndex": 1,
+      "columnName": "ImageID",
+      "collation": "A",
+      "prefixLength": null,
+      "nullable": "",
+      "indexType": "BTREE",
+      "isVisible": "YES",
+      "expression": null
+    },
+    {
+      "tableName": "MENU_ITEM_IMAGE",
+      "indexName": "PRIMARY",
+      "nonUnique": 0,
+      "sequenceInIndex": 1,
+      "columnName": "MenuItemID",
+      "collation": "A",
+      "prefixLength": null,
+      "nullable": "",
+      "indexType": "BTREE",
+      "isVisible": "YES",
+      "expression": null
+    },
+    {
+      "tableName": "MENU_ITEM_IMAGE",
+      "indexName": "PRIMARY",
+      "nonUnique": 0,
+      "sequenceInIndex": 2,
+      "columnName": "ImageID",
+      "collation": "A",
+      "prefixLength": null,
+      "nullable": "",
+      "indexType": "BTREE",
+      "isVisible": "YES",
+      "expression": null
+    },
+    {
+      "tableName": "MENU_ITEM_VARIANT",
+      "indexName": "MenuItemID",
+      "nonUnique": 1,
+      "sequenceInIndex": 1,
+      "columnName": "MenuItemID",
+      "collation": "A",
+      "prefixLength": null,
+      "nullable": "",
+      "indexType": "BTREE",
+      "isVisible": "YES",
+      "expression": null
+    },
+    {
+      "tableName": "MENU_ITEM_VARIANT",
+      "indexName": "PRIMARY",
+      "nonUnique": 0,
+      "sequenceInIndex": 1,
+      "columnName": "VariantID",
+      "collation": "A",
+      "prefixLength": null,
+      "nullable": "",
+      "indexType": "BTREE",
+      "isVisible": "YES",
+      "expression": null
+    },
+    {
+      "tableName": "RECIPE_INGREDIENT",
+      "indexName": "IngredientID",
+      "nonUnique": 1,
+      "sequenceInIndex": 1,
+      "columnName": "IngredientID",
+      "collation": "A",
+      "prefixLength": null,
+      "nullable": "",
+      "indexType": "BTREE",
+      "isVisible": "YES",
+      "expression": null
+    },
+    {
+      "tableName": "RECIPE_INGREDIENT",
+      "indexName": "PRIMARY",
+      "nonUnique": 0,
+      "sequenceInIndex": 1,
+      "columnName": "RecipeIngredientID",
+      "collation": "A",
+      "prefixLength": null,
+      "nullable": "",
+      "indexType": "BTREE",
+      "isVisible": "YES",
+      "expression": null
+    },
+    {
+      "tableName": "RECIPE_INGREDIENT",
+      "indexName": "VariantID",
+      "nonUnique": 1,
+      "sequenceInIndex": 1,
+      "columnName": "VariantID",
+      "collation": "A",
+      "prefixLength": null,
+      "nullable": "",
+      "indexType": "BTREE",
+      "isVisible": "YES",
+      "expression": null
+    },
+    {
+      "tableName": "UI_IMAGE_ASSIGNMENT",
+      "indexName": "ImageID",
+      "nonUnique": 1,
+      "sequenceInIndex": 1,
+      "columnName": "ImageID",
+      "collation": "A",
+      "prefixLength": null,
+      "nullable": "",
+      "indexType": "BTREE",
+      "isVisible": "YES",
+      "expression": null
+    },
+    {
+      "tableName": "UI_IMAGE_ASSIGNMENT",
+      "indexName": "PRIMARY",
+      "nonUnique": 0,
+      "sequenceInIndex": 1,
+      "columnName": "ImageRole",
+      "collation": "A",
+      "prefixLength": null,
+      "nullable": "",
+      "indexType": "BTREE",
+      "isVisible": "YES",
+      "expression": null
+    }
+  ],
+  "referentialActions": [
+    {
+      "tableName": "MENU_ITEM_ALLOWED_MODIFICATION",
+      "constraintName": "MENU_ITEM_ALLOWED_MODIFICATION_ibfk_1",
+      "referencedTableName": "MENU_ITEM",
+      "updateRule": "NO ACTION",
+      "deleteRule": "NO ACTION",
+      "matchOption": "NONE"
+    },
+    {
+      "tableName": "MENU_ITEM_ALLOWED_MODIFICATION",
+      "constraintName": "MENU_ITEM_ALLOWED_MODIFICATION_ibfk_2",
+      "referencedTableName": "INGREDIENT",
+      "updateRule": "NO ACTION",
+      "deleteRule": "NO ACTION",
+      "matchOption": "NONE"
+    },
+    {
+      "tableName": "MENU_ITEM_IMAGE",
+      "constraintName": "MENU_ITEM_IMAGE_ibfk_1",
+      "referencedTableName": "MENU_ITEM",
+      "updateRule": "NO ACTION",
+      "deleteRule": "NO ACTION",
+      "matchOption": "NONE"
+    },
+    {
+      "tableName": "MENU_ITEM_IMAGE",
+      "constraintName": "MENU_ITEM_IMAGE_ibfk_2",
+      "referencedTableName": "IMAGE_ASSET",
+      "updateRule": "NO ACTION",
+      "deleteRule": "NO ACTION",
+      "matchOption": "NONE"
+    },
+    {
+      "tableName": "MENU_ITEM_VARIANT",
+      "constraintName": "MENU_ITEM_VARIANT_ibfk_1",
+      "referencedTableName": "MENU_ITEM",
+      "updateRule": "NO ACTION",
+      "deleteRule": "NO ACTION",
+      "matchOption": "NONE"
+    },
+    {
+      "tableName": "RECIPE_INGREDIENT",
+      "constraintName": "RECIPE_INGREDIENT_ibfk_1",
+      "referencedTableName": "MENU_ITEM_VARIANT",
+      "updateRule": "NO ACTION",
+      "deleteRule": "NO ACTION",
+      "matchOption": "NONE"
+    },
+    {
+      "tableName": "RECIPE_INGREDIENT",
+      "constraintName": "RECIPE_INGREDIENT_ibfk_2",
+      "referencedTableName": "INGREDIENT",
+      "updateRule": "NO ACTION",
+      "deleteRule": "NO ACTION",
+      "matchOption": "NONE"
+    },
+    {
+      "tableName": "UI_IMAGE_ASSIGNMENT",
+      "constraintName": "UI_IMAGE_ASSIGNMENT_ibfk_1",
+      "referencedTableName": "IMAGE_ASSET",
+      "updateRule": "NO ACTION",
+      "deleteRule": "NO ACTION",
+      "matchOption": "NONE"
+    }
+  ],
+  "checks": []
+}

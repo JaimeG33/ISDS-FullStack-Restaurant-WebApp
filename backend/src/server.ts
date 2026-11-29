@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { createServer } from 'node:http'
 import { allowedOrigins, createApi } from './api.js'
-import { closeDatabase, readConnectionTest } from './database.js'
+import { closeDatabase, readConnectionTest, readFullCatalog } from './database.js'
 
-const api = createApi(readConnectionTest, allowedOrigins())
+const api = createApi(readConnectionTest, allowedOrigins(), undefined, readFullCatalog)
 const port = Number(process.env.PORT ?? 3001)
 const server = createServer(async (request, response) => {
   const result = await api({

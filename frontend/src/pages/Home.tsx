@@ -1,13 +1,15 @@
 import heroBacon from '../assets/photos/hero-bacon.png'
 import { NavBar, SiteFooter } from '../components/NavBar'
 import { LinkButton, Pill } from '../components/ui'
-import { findItem, money } from '../data/menu'
+import { money } from '../data/menu'
+import { CatalogStatus, useCatalog } from '../state/catalog'
 import { useStore } from '../state/store'
 
-const favorites = ['classic', 'fries', 'shake']
+const favorites = ['101', '104', '106']
 
 /** C1 · Home — entry point, guest-first. */
 export function Home() {
+  const { data } = useCatalog()
   const { lastOrderId, openCustomize } = useStore()
   return (
     <div className="page">
@@ -27,7 +29,7 @@ export function Home() {
           </div>
         </div>
         <div className="hero__photo">
-          <img src={heroBacon} alt="Bacon Deluxe Burger" width={360} height={360} />
+          <img src={data?.hero ?? heroBacon} alt="Bacon Deluxe Burger" width={360} height={360} />
         </div>
       </section>
 
@@ -59,9 +61,11 @@ export function Home() {
             See full menu →
           </a>
         </div>
+        <CatalogStatus />
         <div className="fav-row">
           {favorites.map((id) => {
-            const item = findItem(id)!
+            const item = data?.items.find(item => item.id === id)
+            if (!item) return null
             return (
               <button
                 key={id}
@@ -69,7 +73,7 @@ export function Home() {
                 className="fav card"
                 onClick={() => (item.soldOut ? (window.location.hash = '/menu') : openCustomize(id))}
               >
-                <img src={item.photo} alt="" className="fav__photo" />
+                <img onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/placeholder.svg' }} src={item.photo} alt="" className="fav__photo" />
                 <span className="fav__text">
                   <strong>{item.name}</strong>
                   <span className="muted">

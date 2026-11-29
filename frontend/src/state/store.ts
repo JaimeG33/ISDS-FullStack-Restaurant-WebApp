@@ -25,7 +25,7 @@ export interface Store {
   replaceLine: (key: string, line: LineInput, qty: number) => void
   setQty: (key: string, qty: number) => void
   removeLine: (key: string) => void
-  placeOrder: (contact: { name: string; phone: string; card: string }) => number
+  placeOrder: (contact: { name: string; phone: string }) => number
   setOrderStatus: (id: number, status: KitchenStatus) => void
   signIn: (user: StaffUser) => void
   signOut: () => void

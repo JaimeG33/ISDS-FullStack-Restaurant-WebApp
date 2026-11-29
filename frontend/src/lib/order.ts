@@ -9,13 +9,18 @@ export interface CartLine {
   qty: number
   removed: string[] // ids of removables taken off
   extras: Record<string, number> // extra id -> how many extra units
-  size?: 'S' | 'M' | 'L'
+  size?: string
+  snapshot?: MenuItem
+  catalogVersion?: string
+  ingredientDeltas?: Record<string, string>
 }
 
 export interface Modifier {
   text: string
   kind: 'add' | 'remove'
 }
+
+export const lineItem = (line: Omit<CartLine, 'key' | 'qty'>) => line.snapshot ?? findItem(line.itemId)
 
 const round2 = (n: number) => Math.round(n * 100) / 100
 
@@ -26,26 +31,29 @@ export function basePrice(item: MenuItem, size?: CartLine['size']) {
 
 /** Price of one unit of this line (base + extras). */
 export function unitPrice(line: Omit<CartLine, 'key' | 'qty'>) {
-  const item = findItem(line.itemId)
-  if (!item) return 0
-  let price = basePrice(item, line.size)
-  for (const extra of item.extras ?? []) price += (line.extras[extra.id] ?? 0) * extra.price
-  return round2(price)
+  const item = lineItem(line)
+  if (!item) throw new Error('Unknown item')
+  const cents = (value: number) => BigInt(Math.round(value * 100))
+  let milliCents = cents(basePrice(item, line.size)) * 1000n
+  for (const extra of item.extras ?? []) milliCents += cents(extra.price) * BigInt(line.extras[extra.id] ?? 0) * 1000n
+  for (const removal of item.removables ?? []) if (line.removed.includes(removal.id)) milliCents += cents(removal.price ?? 0) * BigInt(Math.round((removal.quantity ?? 0) * 1000))
+  return Number((milliCents + 500n) / 1000n) / 100
 }
 
 export const linePrice = (line: CartLine) => round2(unitPrice(line) * line.qty)
 
 /** Prep seconds for ONE unit of this line (before the busy multiplier). */
 export function unitSeconds(line: Omit<CartLine, 'key' | 'qty'>) {
-  const item = findItem(line.itemId)
-  if (!item) return 0
+  const item = lineItem(line)
+  if (!item) throw new Error('Unknown item')
   let seconds = item.prepSeconds
   for (const extra of item.extras ?? []) seconds += (line.extras[extra.id] ?? 0) * extra.seconds
+  for (const removal of item.removables ?? []) if (line.removed.includes(removal.id)) seconds += (removal.seconds ?? 0) * (removal.quantity ?? 0)
   return seconds
 }
 
 export function modifiers(line: Omit<CartLine, 'key' | 'qty'>): Modifier[] {
-  const item = findItem(line.itemId)
+  const item = lineItem(line)
   if (!item) return []
   const mods: Modifier[] = []
   for (const extra of item.extras ?? []) {
@@ -62,18 +70,18 @@ const sizeName = (item: MenuItem, size?: CartLine['size']) => item.sizes?.find((
 
 /** "Classic Fries · Large" */
 export function lineTitle(line: Omit<CartLine, 'key' | 'qty'>) {
-  const item = findItem(line.itemId)
+  const item = lineItem(line)
   if (!item) return 'Unknown item'
-  const size = sizeName(item, line.size)
+  const size = item.variantName === 'Standard' ? undefined : item.variantName ?? sizeName(item, line.size)
   return size ? `${item.name} · ${size}` : item.name
 }
 
 /** "1× Bacon Deluxe (+1 patty, no onion)" — compact recap / kitchen text. */
 export function recapLabel(line: CartLine) {
-  const item = findItem(line.itemId)
+  const item = lineItem(line)
   if (!item) return ''
   const mods = modifiers(line).map((m) => m.text.replace(/^No /, 'no '))
-  const name = line.size ? `${item.shortName} (${line.size})` : item.shortName
+  const name = item.variantName && item.variantName !== 'Standard' ? `${item.shortName} (${item.variantName})` : line.size && !item.variantId ? `${item.shortName} (${line.size})` : item.shortName
   return `${line.qty}× ${name}${mods.length ? ` (${mods.join(', ')})` : ''}`
 }
 

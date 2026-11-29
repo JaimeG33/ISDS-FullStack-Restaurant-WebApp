@@ -1,7 +1,8 @@
+import { lineItem } from '../../lib/order'
 import { useState, type MouseEvent } from 'react'
 import { StaffHeader, StaffLayout } from '../../components/StaffLayout'
 import { Button, Pill, type Tone } from '../../components/ui'
-import { BUSY_MULTIPLIER, findItem, money } from '../../data/menu'
+import { BUSY_MULTIPLIER, money } from '../../data/menu'
 import { ingredientFor, recipes, type KitchenOrder, type KitchenStatus } from '../../data/staff'
 import { clock, mmss, modifiers, totals, unitSeconds } from '../../lib/order'
 import { navigate } from '../../lib/router'
@@ -115,12 +116,12 @@ function TicketLines({ order }: { order: KitchenOrder }) {
   return (
     <div className="ticket__lines">
       {order.lines.map((line, i) => {
-        const item = findItem(line.itemId)
+        const item = lineItem(line)
         return (
           <div key={i}>
             <p>
               <strong>{line.qty}×</strong> {item?.name}
-              {line.size ? ` (${line.size})` : ''}
+              {item?.variantName && item.variantName !== 'Standard' ? ` (${item.variantName})` : !item?.variantId && line.size ? ` (${line.size})` : ''}
             </p>
             {modifiers(line).map((m) => (
               <p key={m.text} className={`mod mod--${m.kind}`}>
@@ -138,6 +139,7 @@ function TicketLines({ order }: { order: KitchenOrder }) {
 function stockUsed(order: KitchenOrder) {
   const used: Record<string, number> = {}
   for (const line of order.lines) {
+    if (line.snapshot) continue // Live-ID demo orders do not have verified stock movements.
     const recipe = { ...(recipes[line.itemId] ?? {}) }
     for (const r of line.removed) delete recipe[ingredientFor[r]]
     for (const [x, n] of Object.entries(line.extras)) recipe[ingredientFor[x]] = (recipe[ingredientFor[x]] ?? 0) + n
@@ -205,12 +207,12 @@ function OrderDrawer({ order }: { order: KitchenOrder }) {
           <p className="eyebrow">Prep-time estimate</p>
           <div className="math">
             {order.lines.map((l, i) => {
-              const item = findItem(l.itemId)!
+              const item = lineItem(l)!
               return (
                 <div key={i} className="math__row">
                   <span>
                     {item.shortName}
-                    {l.size ? ` (${l.size})` : ''} ×{l.qty}
+                    {item.variantName && item.variantName !== 'Standard' ? ` (${item.variantName})` : !item.variantId && l.size ? ` (${l.size})` : ''} ×{l.qty}
                   </span>
                   <span>{unitSeconds(l) * l.qty} s</span>
                 </div>
@@ -232,8 +234,9 @@ function OrderDrawer({ order }: { order: KitchenOrder }) {
         </div>
 
         <div className="stack-8">
-          <p className="eyebrow">Stock used by this order</p>
+          <p className="eyebrow">Stock usage preview (demo)</p>
           <div className="math">
+            {order.lines.some(line => line.snapshot) && <p>Inventory processing is not connected for catalog orders.</p>}
             {stockUsed(order).map(([name, n]) => (
               <div key={name} className="math__row">
                 <span>{name}</span>

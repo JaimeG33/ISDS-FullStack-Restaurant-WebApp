@@ -40,7 +40,7 @@ const draftFor = (item: MenuItem): Draft => ({
   rules: rulesFor(item).map((r) => ({ ...r })),
 })
 
-/** E5 · Menu management — item details, standard recipe and allowed changes (RECIPE_RULE). */
+/** E5 · Menu management — item details, standard recipe and allowed changes (prototype rules; live table is MENU_ITEM_ALLOWED_MODIFICATION). */
 export function MenuManagement() {
   const [selected, setSelected] = useState('bacon')
   const [drafts, setDrafts] = useState<Record<string, Draft>>(() => Object.fromEntries(menu.map((m) => [m.id, draftFor(m)])))

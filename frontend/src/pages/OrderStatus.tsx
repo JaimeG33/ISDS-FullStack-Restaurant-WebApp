@@ -1,7 +1,8 @@
+import { lineItem } from '../lib/order'
 import { useState, type FormEvent } from 'react'
 import { NavBar, SiteFooter } from '../components/NavBar'
 import { Button, Chip, Field, Pill } from '../components/ui'
-import { findItem, money } from '../data/menu'
+import { money } from '../data/menu'
 import { clock, lineTitle, linePrice, mmss, modifiers, totals } from '../lib/order'
 import { navigate } from '../lib/router'
 import { useNow, useStore } from '../state/store'
@@ -44,7 +45,7 @@ function StatusView({ id }: { id: number }) {
       <main className="section two-col">
         <div className="two-col__main stack-20">
           <div className="stack-10">
-            <Pill tone="ok">Payment approved</Pill>
+            <Pill tone="blue">Demo order created</Pill>
             <h1 className="display page-title">
               Thanks, {first}! Order #{order.id} is in.
             </h1>
@@ -66,7 +67,7 @@ function StatusView({ id }: { id: number }) {
 
           <ul className="card lines">
             {order.lines.map((line, i) => {
-              const item = findItem(line.itemId)!
+              const item = lineItem(line)!
               const mods = modifiers(line)
               return (
                 <li key={i} className="cart-line cart-line--compact">
@@ -118,10 +119,6 @@ function StatusView({ id }: { id: number }) {
             <div className="sum-row sum-row--total">
               <span>Paid</span>
               <span>{money(t.total)}</span>
-            </div>
-            <div className="sum-row">
-              <span>Card</span>
-              <span>•••• {order.card}</span>
             </div>
           </div>
         </aside>

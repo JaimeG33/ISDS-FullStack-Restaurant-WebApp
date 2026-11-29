@@ -1,25 +1,29 @@
 import { useEffect, useRef, useState } from 'react'
-import { findItem, money, type MenuItem } from '../data/menu'
+import { money, type MenuItem } from '../data/menu'
 import { unitPrice, unitSeconds, type CartLine } from '../lib/order'
+import { cartIssue } from '../lib/catalog-cart'
+import { useCatalog } from '../state/catalog'
 import { useStore } from '../state/store'
 import { Button, Stepper, Toggle } from './ui'
 
 /** C3 · Customize item (modal). Also used for picking a size on fries / drinks, and for "Edit" in the cart. */
 export function CustomizeModal() {
+  const { data } = useCatalog()
   const { customize, closeCustomize, cart } = useStore()
   if (!customize) return null
-  const item = findItem(customize.itemId)
-  if (!item) return null
+  const item = data?.items.find(item => item.id === customize.itemId)
+  if (!item || item.soldOut) return null
   const existing = customize.lineKey ? cart.find((l) => l.key === customize.lineKey) : undefined
   // key forces a fresh form each time the modal opens for a different item/line
   return <ModalBody key={`${item.id}-${customize.lineKey ?? 'new'}`} item={item} existing={existing} onClose={closeCustomize} />
 }
 
-function ModalBody({ item, existing, onClose }: { item: MenuItem; existing?: CartLine; onClose: () => void }) {
+function ModalBody({ item: product, existing, onClose }: { item: MenuItem; existing?: CartLine; onClose: () => void }) {
   const { addLine, replaceLine } = useStore()
   const [removed, setRemoved] = useState<string[]>(existing?.removed ?? [])
   const [extras, setExtras] = useState<Record<string, number>>(existing?.extras ?? {})
-  const [size, setSize] = useState<CartLine['size']>(existing?.size ?? (item.sizes ? 'M' : undefined))
+  const [size, setSize] = useState<CartLine['size']>(existing?.size ?? product.defaultVariantId)
+  const item = product.variants?.find(v => v.variantId === size) ?? product
   const [qty, setQty] = useState(existing?.qty ?? 1)
   const dialogRef = useRef<HTMLDivElement>(null)
 
@@ -34,14 +38,21 @@ function ModalBody({ item, existing, onClose }: { item: MenuItem; existing?: Car
     }
   }, [onClose])
 
-  const line = { itemId: item.id, removed, extras, size }
+  const ingredientDeltas: Record<string, string> = {}
+  for (const option of item.removables ?? []) if (removed.includes(option.id)) ingredientDeltas[option.id] = (-(option.quantity ?? 0)).toFixed(3)
+  for (const [id, amount] of Object.entries(extras)) if (amount > 0 && !removed.includes(id)) ingredientDeltas[id] = amount.toFixed(3)
+  const line = { itemId: item.id, removed, extras, size, snapshot: item, catalogVersion: item.catalogVersion, ingredientDeltas }
   const each = unitPrice(line)
   const seconds = unitSeconds(line)
 
-  const toggleRemoved = (id: string, on: boolean) =>
-    setRemoved((r) => (on ? r.filter((x) => x !== id) : [...r, id]))
+  const toggleRemoved = (id: string, on: boolean) => {
+    setRemoved((r) => (on ? r.filter((x) => x !== id) : [...r.filter(x => x !== id), id]))
+    setExtras(e => ({ ...e, [id]: 0 }))
+  }
 
+  const issue = cartIssue({ ...line, key: 'editing', qty }, [product])
   const save = () => {
+    if (issue) return
     if (existing) replaceLine(existing.key, line, qty)
     else addLine(line, qty)
     onClose()
@@ -51,7 +62,7 @@ function ModalBody({ item, existing, onClose }: { item: MenuItem; existing?: Car
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabIndex={-1} ref={dialogRef}>
         <aside className="modal__item">
-          <img className="modal__photo" src={item.photo} alt={item.name} />
+          <img onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/placeholder.svg' }} className="modal__photo" src={item.photo} alt={item.name} />
           {item.allergens.length > 0 && (
             <div className="stack-8">
               <p className="eyebrow">Allergens</p>
@@ -83,7 +94,7 @@ function ModalBody({ item, existing, onClose }: { item: MenuItem; existing?: Car
               removed.includes(r.id) ? (
                 <div className="math__row" key={r.id}>
                   <span>No {r.name.toLowerCase()}</span>
-                  <span>+0 s</span>
+                  <span>+{(r.seconds ?? 0) * (r.quantity ?? 0)} s</span>
                 </div>
               ) : null,
             )}
@@ -108,19 +119,20 @@ function ModalBody({ item, existing, onClose }: { item: MenuItem; existing?: Car
             </button>
           </div>
 
-          {item.sizes && (
+          {product.sizes && (
             <section className="stack-8">
               <div className="option-head">
                 <p className="eyebrow">Size</p>
               </div>
               <div className="size-grid" role="radiogroup" aria-label="Size">
-                {item.sizes.map((s) => (
+                {product.sizes.map((s) => (
                   <button
                     key={s.id}
                     type="button"
                     role="radio"
                     aria-checked={size === s.id}
                     className="option option--size"
+                    disabled={s.available === false}
                     onClick={() => setSize(s.id)}
                   >
                     <strong>{s.name}</strong>
@@ -131,7 +143,7 @@ function ModalBody({ item, existing, onClose }: { item: MenuItem; existing?: Car
             </section>
           )}
 
-          {item.removables && (
+          {!!item.removables?.length && (
             <section className="stack-8">
               <div className="option-head">
                 <p className="eyebrow">What's on it</p>
@@ -152,11 +164,11 @@ function ModalBody({ item, existing, onClose }: { item: MenuItem; existing?: Car
             </section>
           )}
 
-          {item.extras && (
+          {!!item.extras?.length && (
             <section className="stack-8">
               <div className="option-head">
                 <p className="eyebrow">Add extra</p>
-                <span>Up to {item.extras[0].max} more</span>
+                <span>Limits shown per ingredient</span>
               </div>
               {item.extras.map((x) => (
                 <div key={x.id} className="option">
@@ -169,7 +181,7 @@ function ModalBody({ item, existing, onClose }: { item: MenuItem; existing?: Car
                   <Stepper
                     label={x.name}
                     value={extras[x.id] ?? 0}
-                    max={x.max}
+                    max={removed.includes(x.id) ? 0 : x.max}
                     onChange={(n) => setExtras((e) => ({ ...e, [x.id]: n }))}
                   />
                 </div>
@@ -179,7 +191,8 @@ function ModalBody({ item, existing, onClose }: { item: MenuItem; existing?: Car
 
           <div className="modal__footer">
             <Stepper label="items" value={qty} min={1} max={20} onChange={setQty} />
-            <Button block onClick={save}>
+            {issue && <p className="field__error" role="alert">{issue}</p>}
+            <Button block onClick={save} disabled={!!issue}>
               {existing ? 'Update item' : 'Add to cart'} · {money(each * qty)}
             </Button>
           </div>

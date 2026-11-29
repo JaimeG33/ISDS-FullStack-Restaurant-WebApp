@@ -1,3 +1,5 @@
+import { useCatalog } from '../state/catalog'
+import { cartIssue } from '../lib/catalog-cart'
 import { useState, type FormEvent } from 'react'
 import { NavBar, SiteFooter } from '../components/NavBar'
 import { Button, Field, LinkButton } from '../components/ui'
@@ -9,9 +11,6 @@ import { useStore } from '../state/store'
 interface Form {
   name: string
   phone: string
-  card: string
-  exp: string
-  cvc: string
   zip: string
 }
 
@@ -21,15 +20,6 @@ function validate(f: Form): Partial<Record<keyof Form, string>> {
   const e: Partial<Record<keyof Form, string>> = {}
   if (f.name.trim().length < 2) e.name = 'Enter the name for pickup.'
   if (digits(f.phone).length !== 10) e.phone = 'Enter a 10-digit phone number.'
-  if (digits(f.card).length < 15 || digits(f.card).length > 16) e.card = 'Enter a 15–16 digit card number.'
-  const m = /^(\d{2})\s*\/\s*(\d{2})$/.exec(f.exp)
-  if (!m || +m[1] < 1 || +m[1] > 12) e.exp = 'Use MM / YY.'
-  else {
-    const now = new Date()
-    const yy = now.getFullYear() % 100
-    if (+m[2] < yy || (+m[2] === yy && +m[1] < now.getMonth() + 1)) e.exp = 'This card has expired.'
-  }
-  if (!/^\d{3,4}$/.test(f.cvc)) e.cvc = '3 or 4 digits.'
   if (!/^\d{5}$/.test(f.zip)) e.zip = '5 digits.'
   return e
 }
@@ -40,19 +30,15 @@ const formatPhone = (v: string) => {
   if (d.length < 7) return `(${d.slice(0, 3)}) ${d.slice(3)}`
   return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`
 }
-const formatCard = (v: string) => digits(v).slice(0, 16).replace(/(\d{4})(?=\d)/g, '$1 ')
-const formatExp = (v: string) => {
-  const d = digits(v).slice(0, 4)
-  return d.length > 2 ? `${d.slice(0, 2)} / ${d.slice(2)}` : d
-}
-
 /** C5 · Checkout — UC 2.2 steps 2–5. Payment is SIMULATED: nothing is charged or sent anywhere. */
 export function Checkout() {
+  const { data } = useCatalog()
   const { cart, placeOrder } = useStore()
   const [mode, setMode] = useState<'guest' | 'signin'>('guest')
-  const [form, setForm] = useState<Form>({ name: '', phone: '', card: '', exp: '', cvc: '', zip: '' })
+  const [form, setForm] = useState<Form>({ name: '', phone: '', zip: '' })
   const [touched, setTouched] = useState(false)
   const [paying, setPaying] = useState(false)
+  const blocked = cart.some(line => cartIssue(line, data?.items))
   const t = totals(cart)
   const errors = validate(form)
   const show = (k: keyof Form) => (touched ? errors[k] : undefined)
@@ -63,12 +49,14 @@ export function Checkout() {
   const pay = (e: FormEvent) => {
     e.preventDefault()
     setTouched(true)
-    if (Object.keys(errors).length || cart.length === 0) return
+    if (Object.keys(errors).length || cart.length === 0 || blocked) return
     setPaying(true)
     // Pretend to talk to the payment provider, then create the order.
     window.setTimeout(() => {
-      const id = placeOrder({ name: form.name, phone: form.phone, card: form.card })
-      navigate(`/order/${id}`)
+      try {
+        const id = placeOrder({ name: form.name, phone: form.phone })
+        navigate(`/order/${id}`)
+      } finally { setPaying(false) }
     }, 900)
   }
 
@@ -118,43 +106,18 @@ export function Checkout() {
                 placeholder="(555) 214-7788"
               />
             </div>
-            <p className="muted small">We'll text you when your order is ready.</p>
+            <p className="muted small">Order tracking is available on the confirmation page.</p>
           </fieldset>
 
           <fieldset className="stack-12">
-            <legend className="eyebrow">Payment</legend>
-            <Field
-              label="Card number"
-              inputMode="numeric"
-              autoComplete="off"
-              value={form.card}
-              onChange={set('card', formatCard)}
-              error={show('card')}
-              placeholder="1234 5678 9012 3456"
-            />
-            <div className="row-14">
-              <Field label="Expiration" inputMode="numeric" autoComplete="off" value={form.exp} onChange={set('exp', formatExp)} error={show('exp')} placeholder="MM / YY" />
-              <Field
-                label="Security code"
-                inputMode="numeric"
-                autoComplete="off"
-                value={form.cvc}
-                onChange={set('cvc', (v) => digits(v).slice(0, 4))}
-                error={show('cvc')}
-                placeholder="CVC"
-              />
-              <Field label="ZIP code" inputMode="numeric" autoComplete="postal-code" value={form.zip} onChange={set('zip', (v) => digits(v).slice(0, 5))} error={show('zip')} placeholder="ZIP" />
-            </div>
-            <p className="info-box">
-              Card details go straight to the payment provider. The Burger Lab only saves the result and a reference number,
-              never your card number.
-              <br />
-              <strong>Prototype:</strong> payment is simulated. Don't enter a real card — use 4242 4242 4242 4242, any future date, any CVC.
-            </p>
+            <legend className="eyebrow">Pickup details</legend>
+            <Field label="ZIP code" inputMode="numeric" autoComplete="postal-code" value={form.zip} onChange={set('zip', (v) => digits(v).slice(0, 5))} error={show('zip')} placeholder="ZIP" />
+            <p className="info-box">This checkout creates a simulated demo receipt. Payment processing will be added with the provider's test mode in a later milestone.</p>
           </fieldset>
         </div>
 
         <aside className="card summary">
+          {blocked && <p role="alert" className="info-box">Your selections need review. <a href="#/cart">Return to your cart</a>.</p>}
           <h2 className="display summary__title">Order recap</h2>
           {cart.map((l) => (
             <div key={l.key} className="recap-row">
@@ -175,15 +138,15 @@ export function Checkout() {
             <span>Total</span>
             <span>{money(t.total)}</span>
           </div>
-          <Button type="submit" block disabled={paying}>
-            {paying ? 'Processing…' : `Pay ${money(t.total)}`}
+          <Button type="submit" block disabled={paying || blocked}>
+            {paying ? 'Creating demo order…' : `Create demo order · ${money(t.total)}`}
           </Button>
           {touched && Object.keys(errors).length > 0 && (
             <p className="field__error" role="alert">
               Check the highlighted fields.
             </p>
           )}
-          <p className="demo-note">Prices are rechecked when you tap Pay.</p>
+          <p className="demo-note">Demo checkout: no payment is processed and no order is saved to the database.</p>
         </aside>
       </form>
       <SiteFooter />

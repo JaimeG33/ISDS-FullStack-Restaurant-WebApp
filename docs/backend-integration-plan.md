@@ -1,6 +1,6 @@
 # BurgerLab backend integration plan
 
-Prepared November 29, 2026 (America/Los_Angeles). Status: proposed for review; implementation has not started. The user requested a plan that preserves the existing UI and confirmed payment-provider **test mode** as the checkout target.
+Prepared November 29, 2026 (America/Los_Angeles). Status: implementation authorized. See catalog-integration-progress.md for current decisions and verification; this document retains original planning detail. The user requested a plan that preserves the existing UI and confirmed payment-provider **test mode** as the checkout target.
 
 ## Recommendation
 

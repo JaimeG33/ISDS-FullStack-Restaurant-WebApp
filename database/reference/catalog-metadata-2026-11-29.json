@@ -1,0 +1,746 @@
+{
+  "capturedAt": "2026-11-29T17:18:27.962Z",
+  "identity": [
+    {
+      "databaseName": "TheBurgerLab",
+      "lowerCaseTableNames": "0",
+      "mysqlVersion": "8.4.11"
+    }
+  ],
+  "tables": [
+    {
+      "tableName": "CATALOG_VERSION",
+      "tableType": "BASE TABLE",
+      "engine": "InnoDB"
+    },
+    {
+      "tableName": "IMAGE_ASSET",
+      "tableType": "BASE TABLE",
+      "engine": "InnoDB"
+    },
+    {
+      "tableName": "INGREDIENT",
+      "tableType": "BASE TABLE",
+      "engine": "InnoDB"
+    },
+    {
+      "tableName": "MENU_ITEM",
+      "tableType": "BASE TABLE",
+      "engine": "InnoDB"
+    },
+    {
+      "tableName": "MENU_ITEM_ALLOWED_MODIFICATION",
+      "tableType": "BASE TABLE",
+      "engine": "InnoDB"
+    },
+    {
+      "tableName": "MENU_ITEM_IMAGE",
+      "tableType": "BASE TABLE",
+      "engine": "InnoDB"
+    },
+    {
+      "tableName": "MENU_ITEM_VARIANT",
+      "tableType": "BASE TABLE",
+      "engine": "InnoDB"
+    },
+    {
+      "tableName": "RECIPE_INGREDIENT",
+      "tableType": "BASE TABLE",
+      "engine": "InnoDB"
+    },
+    {
+      "tableName": "UI_IMAGE_ASSIGNMENT",
+      "tableType": "BASE TABLE",
+      "engine": "InnoDB"
+    }
+  ],
+  "columns": [
+    {
+      "tableName": "CATALOG_VERSION",
+      "columnName": "CatalogKey",
+      "position": 1,
+      "type": "varchar(50)",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "PRI",
+      "extra": ""
+    },
+    {
+      "tableName": "CATALOG_VERSION",
+      "columnName": "Version",
+      "position": 2,
+      "type": "bigint unsigned",
+      "nullable": "NO",
+      "defaultValue": "1",
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "CATALOG_VERSION",
+      "columnName": "UpdatedAt",
+      "position": 3,
+      "type": "datetime(6)",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "IMAGE_ASSET",
+      "columnName": "ImageID",
+      "position": 1,
+      "type": "int unsigned",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "PRI",
+      "extra": ""
+    },
+    {
+      "tableName": "IMAGE_ASSET",
+      "columnName": "AssetPath",
+      "position": 2,
+      "type": "varchar(512)",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "UNI",
+      "extra": ""
+    },
+    {
+      "tableName": "IMAGE_ASSET",
+      "columnName": "AltText",
+      "position": 3,
+      "type": "varchar(255)",
+      "nullable": "YES",
+      "defaultValue": null,
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "IMAGE_ASSET",
+      "columnName": "MimeType",
+      "position": 4,
+      "type": "varchar(50)",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "IMAGE_ASSET",
+      "columnName": "Width",
+      "position": 5,
+      "type": "int unsigned",
+      "nullable": "YES",
+      "defaultValue": null,
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "IMAGE_ASSET",
+      "columnName": "Height",
+      "position": 6,
+      "type": "int unsigned",
+      "nullable": "YES",
+      "defaultValue": null,
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "IMAGE_ASSET",
+      "columnName": "FileSizeBytes",
+      "position": 7,
+      "type": "int unsigned",
+      "nullable": "YES",
+      "defaultValue": null,
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "IMAGE_ASSET",
+      "columnName": "IsActive",
+      "position": 8,
+      "type": "tinyint(1)",
+      "nullable": "NO",
+      "defaultValue": "1",
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "INGREDIENT",
+      "columnName": "IngredientID",
+      "position": 1,
+      "type": "int unsigned",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "PRI",
+      "extra": ""
+    },
+    {
+      "tableName": "INGREDIENT",
+      "columnName": "Name",
+      "position": 2,
+      "type": "varchar(150)",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "INGREDIENT",
+      "columnName": "UsageUnit",
+      "position": 3,
+      "type": "varchar(30)",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "INGREDIENT",
+      "columnName": "PurchaseUnit",
+      "position": 4,
+      "type": "varchar(30)",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "INGREDIENT",
+      "columnName": "UsageUnitsPerPurchase",
+      "position": 5,
+      "type": "decimal(12,4)",
+      "nullable": "NO",
+      "defaultValue": "1.0000",
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "INGREDIENT",
+      "columnName": "AllergenInfo",
+      "position": 6,
+      "type": "varchar(255)",
+      "nullable": "YES",
+      "defaultValue": null,
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "INGREDIENT",
+      "columnName": "IsActive",
+      "position": 7,
+      "type": "tinyint(1)",
+      "nullable": "NO",
+      "defaultValue": "1",
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "MENU_ITEM",
+      "columnName": "MenuItemID",
+      "position": 1,
+      "type": "int unsigned",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "PRI",
+      "extra": ""
+    },
+    {
+      "tableName": "MENU_ITEM",
+      "columnName": "Name",
+      "position": 2,
+      "type": "varchar(150)",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "MENU_ITEM",
+      "columnName": "Description",
+      "position": 3,
+      "type": "text",
+      "nullable": "YES",
+      "defaultValue": null,
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "MENU_ITEM",
+      "columnName": "Category",
+      "position": 4,
+      "type": "varchar(80)",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "MENU_ITEM",
+      "columnName": "Status",
+      "position": 5,
+      "type": "varchar(30)",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "MENU_ITEM_ALLOWED_MODIFICATION",
+      "columnName": "RuleID",
+      "position": 1,
+      "type": "int unsigned",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "PRI",
+      "extra": ""
+    },
+    {
+      "tableName": "MENU_ITEM_ALLOWED_MODIFICATION",
+      "columnName": "MenuItemID",
+      "position": 2,
+      "type": "int unsigned",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "MUL",
+      "extra": ""
+    },
+    {
+      "tableName": "MENU_ITEM_ALLOWED_MODIFICATION",
+      "columnName": "IngredientID",
+      "position": 3,
+      "type": "int unsigned",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "MUL",
+      "extra": ""
+    },
+    {
+      "tableName": "MENU_ITEM_ALLOWED_MODIFICATION",
+      "columnName": "CanAdd",
+      "position": 4,
+      "type": "tinyint(1)",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "MENU_ITEM_ALLOWED_MODIFICATION",
+      "columnName": "CanRemove",
+      "position": 5,
+      "type": "tinyint(1)",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "MENU_ITEM_ALLOWED_MODIFICATION",
+      "columnName": "MinFinalQty",
+      "position": 6,
+      "type": "decimal(10,3)",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "MENU_ITEM_ALLOWED_MODIFICATION",
+      "columnName": "MaxFinalQty",
+      "position": 7,
+      "type": "decimal(10,3)",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "MENU_ITEM_ALLOWED_MODIFICATION",
+      "columnName": "AddPricePerUnit",
+      "position": 8,
+      "type": "decimal(10,2)",
+      "nullable": "NO",
+      "defaultValue": "0.00",
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "MENU_ITEM_ALLOWED_MODIFICATION",
+      "columnName": "RemovePricePerUnit",
+      "position": 9,
+      "type": "decimal(10,2)",
+      "nullable": "NO",
+      "defaultValue": "0.00",
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "MENU_ITEM_ALLOWED_MODIFICATION",
+      "columnName": "AddedPrepSecPerUnit",
+      "position": 10,
+      "type": "int unsigned",
+      "nullable": "NO",
+      "defaultValue": "0",
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "MENU_ITEM_ALLOWED_MODIFICATION",
+      "columnName": "RemovedPrepSecPerUnit",
+      "position": 11,
+      "type": "int unsigned",
+      "nullable": "NO",
+      "defaultValue": "0",
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "MENU_ITEM_ALLOWED_MODIFICATION",
+      "columnName": "IsAvailable",
+      "position": 12,
+      "type": "tinyint(1)",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "MENU_ITEM_IMAGE",
+      "columnName": "MenuItemID",
+      "position": 1,
+      "type": "int unsigned",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "PRI",
+      "extra": ""
+    },
+    {
+      "tableName": "MENU_ITEM_IMAGE",
+      "columnName": "ImageID",
+      "position": 2,
+      "type": "int unsigned",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "PRI",
+      "extra": ""
+    },
+    {
+      "tableName": "MENU_ITEM_IMAGE",
+      "columnName": "IsPrimary",
+      "position": 3,
+      "type": "tinyint(1)",
+      "nullable": "NO",
+      "defaultValue": "0",
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "MENU_ITEM_IMAGE",
+      "columnName": "DisplayOrder",
+      "position": 4,
+      "type": "int unsigned",
+      "nullable": "NO",
+      "defaultValue": "0",
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "MENU_ITEM_VARIANT",
+      "columnName": "VariantID",
+      "position": 1,
+      "type": "int unsigned",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "PRI",
+      "extra": ""
+    },
+    {
+      "tableName": "MENU_ITEM_VARIANT",
+      "columnName": "MenuItemID",
+      "position": 2,
+      "type": "int unsigned",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "MUL",
+      "extra": ""
+    },
+    {
+      "tableName": "MENU_ITEM_VARIANT",
+      "columnName": "VariantName",
+      "position": 3,
+      "type": "varchar(50)",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "MENU_ITEM_VARIANT",
+      "columnName": "Price",
+      "position": 4,
+      "type": "decimal(10,2)",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "MENU_ITEM_VARIANT",
+      "columnName": "BasePrepSeconds",
+      "position": 5,
+      "type": "int unsigned",
+      "nullable": "NO",
+      "defaultValue": "0",
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "MENU_ITEM_VARIANT",
+      "columnName": "IsDefault",
+      "position": 6,
+      "type": "tinyint(1)",
+      "nullable": "NO",
+      "defaultValue": "0",
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "MENU_ITEM_VARIANT",
+      "columnName": "IsAvailable",
+      "position": 7,
+      "type": "tinyint(1)",
+      "nullable": "NO",
+      "defaultValue": "1",
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "MENU_ITEM_VARIANT",
+      "columnName": "DisplayOrder",
+      "position": 8,
+      "type": "int unsigned",
+      "nullable": "NO",
+      "defaultValue": "0",
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "RECIPE_INGREDIENT",
+      "columnName": "RecipeIngredientID",
+      "position": 1,
+      "type": "int unsigned",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "PRI",
+      "extra": ""
+    },
+    {
+      "tableName": "RECIPE_INGREDIENT",
+      "columnName": "VariantID",
+      "position": 2,
+      "type": "int unsigned",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "MUL",
+      "extra": ""
+    },
+    {
+      "tableName": "RECIPE_INGREDIENT",
+      "columnName": "IngredientID",
+      "position": 3,
+      "type": "int unsigned",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "MUL",
+      "extra": ""
+    },
+    {
+      "tableName": "RECIPE_INGREDIENT",
+      "columnName": "QuantityRequired",
+      "position": 4,
+      "type": "decimal(10,3)",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "",
+      "extra": ""
+    },
+    {
+      "tableName": "UI_IMAGE_ASSIGNMENT",
+      "columnName": "ImageRole",
+      "position": 1,
+      "type": "varchar(80)",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "PRI",
+      "extra": ""
+    },
+    {
+      "tableName": "UI_IMAGE_ASSIGNMENT",
+      "columnName": "ImageID",
+      "position": 2,
+      "type": "int unsigned",
+      "nullable": "NO",
+      "defaultValue": null,
+      "columnKey": "MUL",
+      "extra": ""
+    }
+  ],
+  "keys": [
+    {
+      "tableName": "CATALOG_VERSION",
+      "constraintName": "PRIMARY",
+      "columnName": "CatalogKey",
+      "position": 1,
+      "referencedTableName": null,
+      "referencedColumnName": null
+    },
+    {
+      "tableName": "IMAGE_ASSET",
+      "constraintName": "AssetPath",
+      "columnName": "AssetPath",
+      "position": 1,
+      "referencedTableName": null,
+      "referencedColumnName": null
+    },
+    {
+      "tableName": "IMAGE_ASSET",
+      "constraintName": "PRIMARY",
+      "columnName": "ImageID",
+      "position": 1,
+      "referencedTableName": null,
+      "referencedColumnName": null
+    },
+    {
+      "tableName": "INGREDIENT",
+      "constraintName": "PRIMARY",
+      "columnName": "IngredientID",
+      "position": 1,
+      "referencedTableName": null,
+      "referencedColumnName": null
+    },
+    {
+      "tableName": "MENU_ITEM",
+      "constraintName": "PRIMARY",
+      "columnName": "MenuItemID",
+      "position": 1,
+      "referencedTableName": null,
+      "referencedColumnName": null
+    },
+    {
+      "tableName": "MENU_ITEM_ALLOWED_MODIFICATION",
+      "constraintName": "MENU_ITEM_ALLOWED_MODIFICATION_ibfk_1",
+      "columnName": "MenuItemID",
+      "position": 1,
+      "referencedTableName": "MENU_ITEM",
+      "referencedColumnName": "MenuItemID"
+    },
+    {
+      "tableName": "MENU_ITEM_ALLOWED_MODIFICATION",
+      "constraintName": "MENU_ITEM_ALLOWED_MODIFICATION_ibfk_2",
+      "columnName": "IngredientID",
+      "position": 1,
+      "referencedTableName": "INGREDIENT",
+      "referencedColumnName": "IngredientID"
+    },
+    {
+      "tableName": "MENU_ITEM_ALLOWED_MODIFICATION",
+      "constraintName": "PRIMARY",
+      "columnName": "RuleID",
+      "position": 1,
+      "referencedTableName": null,
+      "referencedColumnName": null
+    },
+    {
+      "tableName": "MENU_ITEM_IMAGE",
+      "constraintName": "MENU_ITEM_IMAGE_ibfk_1",
+      "columnName": "MenuItemID",
+      "position": 1,
+      "referencedTableName": "MENU_ITEM",
+      "referencedColumnName": "MenuItemID"
+    },
+    {
+      "tableName": "MENU_ITEM_IMAGE",
+      "constraintName": "MENU_ITEM_IMAGE_ibfk_2",
+      "columnName": "ImageID",
+      "position": 1,
+      "referencedTableName": "IMAGE_ASSET",
+      "referencedColumnName": "ImageID"
+    },
+    {
+      "tableName": "MENU_ITEM_IMAGE",
+      "constraintName": "PRIMARY",
+      "columnName": "MenuItemID",
+      "position": 1,
+      "referencedTableName": null,
+      "referencedColumnName": null
+    },
+    {
+      "tableName": "MENU_ITEM_IMAGE",
+      "constraintName": "PRIMARY",
+      "columnName": "ImageID",
+      "position": 2,
+      "referencedTableName": null,
+      "referencedColumnName": null
+    },
+    {
+      "tableName": "MENU_ITEM_VARIANT",
+      "constraintName": "MENU_ITEM_VARIANT_ibfk_1",
+      "columnName": "MenuItemID",
+      "position": 1,
+      "referencedTableName": "MENU_ITEM",
+      "referencedColumnName": "MenuItemID"
+    },
+    {
+      "tableName": "MENU_ITEM_VARIANT",
+      "constraintName": "PRIMARY",
+      "columnName": "VariantID",
+      "position": 1,
+      "referencedTableName": null,
+      "referencedColumnName": null
+    },
+    {
+      "tableName": "RECIPE_INGREDIENT",
+      "constraintName": "PRIMARY",
+      "columnName": "RecipeIngredientID",
+      "position": 1,
+      "referencedTableName": null,
+      "referencedColumnName": null
+    },
+    {
+      "tableName": "RECIPE_INGREDIENT",
+      "constraintName": "RECIPE_INGREDIENT_ibfk_1",
+      "columnName": "VariantID",
+      "position": 1,
+      "referencedTableName": "MENU_ITEM_VARIANT",
+      "referencedColumnName": "VariantID"
+    },
+    {
+      "tableName": "RECIPE_INGREDIENT",
+      "constraintName": "RECIPE_INGREDIENT_ibfk_2",
+      "columnName": "IngredientID",
+      "position": 1,
+      "referencedTableName": "INGREDIENT",
+      "referencedColumnName": "IngredientID"
+    },
+    {
+      "tableName": "UI_IMAGE_ASSIGNMENT",
+      "constraintName": "PRIMARY",
+      "columnName": "ImageRole",
+      "position": 1,
+      "referencedTableName": null,
+      "referencedColumnName": null
+    },
+    {
+      "tableName": "UI_IMAGE_ASSIGNMENT",
+      "constraintName": "UI_IMAGE_ASSIGNMENT_ibfk_1",
+      "columnName": "ImageID",
+      "position": 1,
+      "referencedTableName": "IMAGE_ASSET",
+      "referencedColumnName": "ImageID"
+    }
+  ],
+  "notes": [
+    "SELECT-only metadata through existing ignored configuration; no business row data inspected. Metadata visibility may be limited by this database user grants."
+  ]
+}

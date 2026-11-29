@@ -1,12 +1,15 @@
 import { useState } from 'react'
-import { ConnectionTestPanel } from '../components/ConnectionTestPanel'
+import { CatalogStatus, useCatalog } from '../state/catalog'
 import { NavBar, SiteFooter } from '../components/NavBar'
 import { Pill } from '../components/ui'
-import { categories, menu, money, prepLabel, type Category } from '../data/menu'
+import { categories, money, prepLabel, type Category } from '../data/menu'
 import { useStore } from '../state/store'
 
 /** C2 · Menu — UC 2.1 steps 1 & 5. Tapping + opens the customize modal (C3). */
 export function Menu() {
+  const { data } = useCatalog()
+  const menu = data?.items ?? []
+  const categoryList = [...categories, ...[...new Set(menu.map(item => item.category))].filter(c => !categories.includes(c)).sort()]
   const { openCustomize } = useStore()
   const [filter, setFilter] = useState<Category | 'All'>('All')
   const items = filter === 'All' ? menu : menu.filter((m) => m.category === filter)
@@ -15,11 +18,11 @@ export function Menu() {
     <div className="page">
       <NavBar active="menu" />
       <main className="section menu-page">
-        {import.meta.env.VITE_SHOW_CONNECTION_TEST === 'true' && <ConnectionTestPanel />}
+        <CatalogStatus />
         <div className="section__head">
           <h1 className="display page-title page-title--lg">Menu</h1>
           <div className="filters" role="group" aria-label="Filter by category">
-            {(['All', ...categories] as const).map((c) => (
+            {(['All', ...categoryList] as const).map((c) => (
               <button key={c} type="button" className="filter" aria-pressed={filter === c} onClick={() => setFilter(c)}>
                 {c}
               </button>
@@ -31,9 +34,9 @@ export function Menu() {
           {items.map((item) => (
             <article key={item.id} className={`menu-card card${item.soldOut ? ' menu-card--sold-out' : ''}`}>
               <div className="menu-card__photo">
-                <img src={item.photo} alt={item.name} />
+                <img onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/placeholder.svg' }} src={item.photo} alt={item.name} />
                 {item.badge && <Pill tone="blue">{item.badge}</Pill>}
-                {item.soldOut && <Pill tone="grey">Sold out today</Pill>}
+                {item.soldOut && <Pill tone="grey">{item.configurationError ? 'Unavailable' : 'Sold out today'}</Pill>}
               </div>
               <div className="menu-card__body">
                 <h2 className="display menu-card__name">{item.name}</h2>

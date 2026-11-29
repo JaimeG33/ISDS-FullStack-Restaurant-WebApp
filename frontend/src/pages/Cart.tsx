@@ -1,12 +1,18 @@
+import { CatalogStatus, useCatalog } from '../state/catalog'
+import { cartIssue } from '../lib/catalog-cart'
+import { lineItem } from '../lib/order'
 import { NavBar, SiteFooter } from '../components/NavBar'
 import { Chip, LinkButton, Stepper } from '../components/ui'
-import { TAX_RATE, findItem, money } from '../data/menu'
+import { TAX_RATE, money } from '../data/menu'
 import { lineTitle, linePrice, minutes, modifiers, totals } from '../lib/order'
 import { useStore } from '../state/store'
 
 /** C4 · Cart — UC 2.1 step 6. Lines stay in the browser until checkout. */
 export function Cart() {
   const { cart, setQty, removeLine, openCustomize } = useStore()
+  const { data, retry } = useCatalog()
+  const issues = cart.map(line => cartIssue(line, data?.items))
+  const blocked = issues.some(Boolean)
   const t = totals(cart)
 
   return (
@@ -15,6 +21,9 @@ export function Cart() {
       <main className="section two-col">
         <div className="two-col__main stack-14">
           <h1 className="display page-title">Your order</h1>
+          <CatalogStatus />
+          <button type="button" className="text-btn" onClick={retry}>Refresh menu prices</button>
+          {blocked && <p role="alert" className="info-box">Review the highlighted items before checkout.</p>}
           {cart.length === 0 ? (
             <div className="card empty">
               <p>Your cart is empty.</p>
@@ -23,14 +32,15 @@ export function Cart() {
           ) : (
             <>
               <ul className="card lines">
-                {cart.map((line) => {
-                  const item = findItem(line.itemId)!
+                {cart.map((line, index) => {
+                  const item = lineItem(line)!
                   const mods = modifiers(line)
                   return (
                     <li key={line.key} className="cart-line">
                       <img src={item.photo} alt="" className="thumb thumb--72" />
                       <div className="cart-line__info">
                         <strong>{lineTitle(line)}</strong>
+                        {issues[index] && <p className="field__error">{issues[index]}</p>}
                         <div className="chips">
                           {mods.length ? (
                             mods.map((m) => (
@@ -78,7 +88,7 @@ export function Cart() {
             <span>{money(t.total)}</span>
           </div>
           {cart.length > 0 && <p className="ready-note">Ready about {minutes(t.seconds)} min after you pay.</p>}
-          {cart.length > 0 ? (
+          {cart.length > 0 && !blocked ? (
             <LinkButton href="#/checkout">Go to checkout</LinkButton>
           ) : (
             <button type="button" className="btn btn--primary btn--md" disabled>

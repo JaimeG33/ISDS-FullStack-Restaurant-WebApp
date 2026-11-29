@@ -1,5 +1,5 @@
 // Synthetic menu data for UI prototyping (matches the Figma "Final Design — The Burger Lab").
-// Replace with API calls to the backend (MENU_ITEM / RECIPE / RECIPE_RULE tables) later.
+// Staff fixtures only. Customer catalog comes from the read-only catalog API.
 import classic from '../assets/photos/classic.jpg'
 import bacon from '../assets/photos/bacon.jpg'
 import veggie from '../assets/photos/veggie.jpg'
@@ -7,12 +7,15 @@ import fries from '../assets/photos/fries.jpg'
 import soda from '../assets/photos/soda.jpg'
 import shake from '../assets/photos/shake.jpg'
 
-export type Category = 'Burgers' | 'Fries' | 'Drinks' | 'Milkshakes'
+export type Category = string
 
 /** An ingredient that comes on the item and can be taken off for free. */
 export interface Removable {
   id: string
   name: string
+  quantity?: number
+  price?: number
+  seconds?: number
   amount: string // e.g. "1 leaf"
 }
 
@@ -27,12 +30,20 @@ export interface Extra {
 }
 
 export interface Size {
-  id: 'S' | 'M' | 'L'
+  id: string
+  prepSeconds?: number
+  available?: boolean
   name: string
   price: number
 }
 
 export interface MenuItem {
+  defaultVariantId?: string
+  variantName?: string
+  variantId?: string
+  catalogVersion?: string
+  variants?: MenuItem[]
+  configurationError?: string
   id: string
   name: string
   shortName: string

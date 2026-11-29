@@ -1,8 +1,8 @@
 import type { APIGatewayProxyHandlerV2 } from 'aws-lambda'
 import { allowedOrigins, createApi } from './api.js'
-import { readConnectionTest } from './database.js'
+import { readConnectionTest, readFullCatalog } from './database.js'
 
-const api = createApi(readConnectionTest, allowedOrigins())
+const api = createApi(readConnectionTest, allowedOrigins(), undefined, readFullCatalog)
 
 export const handler: APIGatewayProxyHandlerV2 = async (event, context) => {
   context.callbackWaitsForEmptyEventLoop = false

@@ -4,12 +4,13 @@ import './index.css'
 import './styles/customer.css'
 import './styles/staff.css'
 import App from './App.tsx'
+import { CatalogProvider } from './state/catalog'
 import { StoreProvider } from './state/StoreProvider.tsx'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <StoreProvider>
+    <CatalogProvider><StoreProvider>
       <App />
-    </StoreProvider>
+    </StoreProvider></CatalogProvider>
   </StrictMode>,
 )

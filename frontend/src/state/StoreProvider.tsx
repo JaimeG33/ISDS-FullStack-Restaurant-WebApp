@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { signature, totals, type CartLine } from '../lib/order'
 import { seedKitchenOrders, type KitchenOrder, type KitchenStatus } from '../data/staff'
+import { useCatalog } from './catalog'
+import { cartIssue, validSavedLine } from '../lib/catalog-cart'
 import { StoreContext, type LineInput, type StaffUser, type Store } from './store'
 
-const STORAGE_KEY = 'burger-lab-demo-v1'
+const STORAGE_KEY = 'burger-lab-catalog-demo-v2'
 
 interface Saved {
   cart: CartLine[]
@@ -15,7 +17,12 @@ interface Saved {
 function load(): Saved | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    return raw ? (JSON.parse(raw) as Saved) : null
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Saved
+    if (!Array.isArray(parsed.cart) || !Array.isArray(parsed.orders)) return null
+    const safeCart = parsed.cart.filter(validSavedLine)
+    const safeOrders = parsed.orders.filter(order => order && typeof order === 'object' && Number.isSafeInteger((order as KitchenOrder).id) && Array.isArray((order as KitchenOrder).lines))
+    return { cart: safeCart, orders: safeOrders, lastOrderId: Number.isSafeInteger(parsed.lastOrderId) ? parsed.lastOrderId : null, staff: null }
   } catch {
     return null
   }
@@ -27,6 +34,10 @@ let keyCounter = 0
 const newKey = () => `line-${Date.now().toString(36)}-${keyCounter++}`
 
 export function StoreProvider({ children }: { children: ReactNode }) {
+  const { data } = useCatalog()
+  const [legacyNotice, setLegacyNotice] = useState(() => {
+    try { return !localStorage.getItem(STORAGE_KEY) && !!JSON.parse(localStorage.getItem('burger-lab-demo-v1') ?? 'null')?.cart?.length } catch { return false }
+  })
   const [saved, setSaved] = useState<Saved>(() => load() ?? fresh())
   const [customize, setCustomize] = useState<Store['customize']>(null)
 
@@ -47,7 +58,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setCart((cart) => {
         const sig = signature(line)
         const match = cart.find((l) => signature(l) === sig)
-        if (match) return cart.map((l) => (l === match ? { ...l, qty: l.qty + qty } : l))
+        if (match) return cart.map((l) => (l === match ? { ...l, qty: Math.min(20, l.qty + qty) } : l))
         return [...cart, { ...line, qty, key: newKey() }]
       }),
     [setCart],
@@ -55,7 +66,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const replaceLine = useCallback(
     (key: string, line: LineInput, qty: number) =>
-      setCart((cart) => cart.map((l) => (l.key === key ? { ...line, qty, key } : l))),
+      setCart((cart) => {
+        const match = cart.find(l => l.key !== key && signature(l) === signature(line))
+        if (match) return cart.filter(l => l.key !== key).map(l => l.key === match.key ? { ...line, key: l.key, qty: Math.min(20, l.qty + qty) } : l)
+        return cart.map(l => l.key === key ? { ...line, qty, key } : l)
+      }),
     [setCart],
   )
 
@@ -70,7 +85,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const removeLine = useCallback((key: string) => setCart((cart) => cart.filter((l) => l.key !== key)), [setCart])
 
   const placeOrder = useCallback(
-    (contact: { name: string; phone: string; card: string }) => {
+    (contact: { name: string; phone: string }) => {
+      if (!saved.cart.length || saved.cart.some(line => cartIssue(line, data?.items))) throw new Error('Review cart before continuing')
       const id = Math.max(48293, ...saved.orders.map((o) => o.id)) + 1
       const order: KitchenOrder = {
         id,
@@ -79,14 +95,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         fullName: contact.name.trim(),
         phone: contact.phone,
         status: 'new',
-        lines: saved.cart.map(({ itemId, qty, removed, extras, size }) => ({ itemId, qty, removed, extras, size })),
+        lines: saved.cart.map(line => ({ ...line })),
         total: totals(saved.cart).total,
-        card: contact.card.replace(/\D/g, '').slice(-4),
+        card: '',
       }
       setSaved((s) => ({ ...s, cart: [], orders: [...s.orders, order], lastOrderId: id }))
       return id
     },
-    [saved],
+    [saved, data],
   )
 
   const setOrderStatus = useCallback((id: number, status: KitchenStatus) => {
@@ -118,5 +134,5 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [saved, customize, addLine, replaceLine, setQty, removeLine, placeOrder, setOrderStatus],
   )
 
-  return <StoreContext.Provider value={store}>{children}</StoreContext.Provider>
+  return <StoreContext.Provider value={store}>{legacyNotice && <div className="info-box" role="status">The menu now uses database IDs. Please rebuild your old demo cart. <button className="text-btn" onClick={() => setLegacyNotice(false)}>Dismiss</button></div>}{children}</StoreContext.Provider>
 }

@@ -1,3 +1,7 @@
+# Current catalog milestone authorization
+
+The user approved completion of the catalog-first plan on November 29, 2026. Implement and test catalog/customization/cart, deploy the existing Lambda/API route and isolated database-implementation Amplify branch, and maintain docs/catalog-integration-progress.md. Preserve main. No schema/seed changes or paid upgrades. Customer accounts/private history are required for the later initial release; payment provider test mode and inventory consumption after confirmed payment are decided. This supersedes the older connection-only implementation boundary below.
+
 # BurgerLab AWS setup boundaries
 
 Use AWS profile isds454_burgerlab, project account 372684705982, and resource Region us-east-2. Toolkit service access uses us-east-1 only.

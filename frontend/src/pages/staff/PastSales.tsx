@@ -1,7 +1,8 @@
+import { lineItem } from '../../lib/order'
 import { useState } from 'react'
 import { StaffHeader, StaffLayout } from '../../components/StaffLayout'
 import { Pill } from '../../components/ui'
-import { findItem, money } from '../../data/menu'
+import { money } from '../../data/menu'
 import { pastSales, type Sale } from '../../data/staff'
 import { clock } from '../../lib/order'
 import { navigate } from '../../lib/router'
@@ -23,7 +24,7 @@ export function PastSales() {
       time: clock(o.placedAt),
       customer: o.customer,
       items: o.lines
-        .map((l) => `${l.qty > 1 ? `${l.qty}× ` : ''}${findItem(l.itemId)?.shortName}${l.size ? ` (${l.size})` : ''}`)
+        .map((l) => `${l.qty > 1 ? `${l.qty}× ` : ''}${lineItem(l)?.shortName}${l.snapshot?.variantName && l.snapshot.variantName !== 'Standard' ? ` (${l.snapshot.variantName})` : !l.snapshot && l.size ? ` (${l.size})` : ''}`)
         .join(', '),
       total: o.total,
       payment: 'Paid',
