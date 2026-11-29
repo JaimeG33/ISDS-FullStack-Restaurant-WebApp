@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager'
 import { createPool, type Pool } from 'mysql2/promise'
 import { catalogResponse, connectionTestSql, type CatalogRow } from './catalog.js'
+import { DatabaseDiagnosticError, databaseStep } from './diagnostics.js'
 
 const credentialTtlMs = 5 * 60 * 1000
 const secrets = new SecretsManagerClient({
@@ -12,8 +13,10 @@ let pool: Pool | undefined
 let expiresAt = 0
 let pending: Promise<unknown> = Promise.resolve()
 
-function required(value: unknown): string {
-  if (typeof value !== 'string' || value.trim() === '') throw new Error('Invalid database configuration')
+function required(value: unknown, field: string): string {
+  if (typeof value !== 'string' || value.trim() === '') {
+    throw new DatabaseDiagnosticError('configuration', 'INVALID_DATABASE_CONFIGURATION', field)
+  }
   return value
 }
 
@@ -30,18 +33,25 @@ async function getPool() {
     password: process.env.DB_PASSWORD,
   }
   if (process.env.DB_SECRET_ARN) {
-    const secret = await secrets.send(new GetSecretValueCommand({ SecretId: process.env.DB_SECRET_ARN }))
-    config = JSON.parse(required(secret.SecretString))
+    const secret = await databaseStep('secret_fetch', () => secrets.send(new GetSecretValueCommand({ SecretId: process.env.DB_SECRET_ARN })))
+    config = await databaseStep('secret_parse', () => JSON.parse(required(secret.SecretString, 'SecretString')))
+  }
+  if (!config || typeof config !== 'object' || Array.isArray(config)) {
+    throw new DatabaseDiagnosticError('configuration', 'INVALID_DATABASE_CONFIGURATION', 'secret_object')
   }
   const port = Number(config.port ?? 3306)
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid database configuration')
-  const ca = await readFile(process.env.DB_SSL_CA_PATH ?? 'certs/global-bundle.pem', 'utf8')
-  pool = createPool({
-    host: required(config.host),
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new DatabaseDiagnosticError('configuration', 'INVALID_DATABASE_CONFIGURATION', 'port')
+  const host = required(config.host, 'host')
+  const database = required(config.dbname, 'dbname')
+  const user = required(config.username, 'username')
+  const password = required(config.password, 'password')
+  const ca = await databaseStep('certificate_read', () => readFile(process.env.DB_SSL_CA_PATH ?? 'certs/global-bundle.pem', 'utf8'))
+  pool = await databaseStep('pool_setup', () => createPool({
+    host,
     port,
-    database: required(config.dbname),
-    user: required(config.username),
-    password: required(config.password),
+    database,
+    user,
+    password,
     ssl: { ca, rejectUnauthorized: true, verifyIdentity: true },
     connectTimeout: 5000,
     connectionLimit: 1,
@@ -50,7 +60,7 @@ async function getPool() {
     enableKeepAlive: true,
     supportBigNumbers: true,
     bigNumberStrings: true,
-  })
+  }))
   expiresAt = Date.now() + credentialTtlMs
   return pool
 }
@@ -60,11 +70,11 @@ export function readConnectionTest() {
   const result = pending.then(async () => {
     const database = await getPool()
     try {
-      const [rows] = await database.query<CatalogRow[]>({
+      const [rows] = await databaseStep('database_query', () => database.query<CatalogRow[]>({
         sql: connectionTestSql,
         values: ['public_catalog'],
         timeout: 5000,
-      })
+      }))
       return catalogResponse(rows[0])
     } catch (error) {
       // Refresh credentials and connections on the next explicit request.

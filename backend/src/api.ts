@@ -1,4 +1,5 @@
 import type { CatalogResult } from './catalog.js'
+import { DatabaseDiagnosticError, diagnosticCode } from './diagnostics.js'
 
 interface ApiRequest {
   method: string
@@ -12,13 +13,6 @@ export interface ApiResponse {
   headers: Record<string, string>
   body: string
 }
-
-const safeCodes = new Set([
-  'ECONNREFUSED', 'ETIMEDOUT', 'ENOTFOUND', 'ER_ACCESS_DENIED_ERROR',
-  'ER_BAD_DB_ERROR', 'ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR',
-  'PROTOCOL_SEQUENCE_TIMEOUT', 'CERT_HAS_EXPIRED', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
-  'AccessDeniedException', 'ResourceNotFoundException',
-])
 
 export function createApi(
   readCatalog: () => Promise<CatalogResult>,
@@ -54,12 +48,14 @@ export function createApi(
     try {
       return reply(200, { ...await readCatalog(), requestId: request.requestId })
     } catch (error) {
-      const failure = error as { code?: string; name?: string } | null
-      const code = failure?.code ?? failure?.name ?? ''
       logError({
         event: 'catalog_connection_failed',
         requestId: request.requestId,
-        code: safeCodes.has(code) ? code : 'DATABASE_UNAVAILABLE',
+        code: error instanceof DatabaseDiagnosticError ? error.code : diagnosticCode(error),
+        ...(error instanceof DatabaseDiagnosticError ? {
+          stage: error.stage,
+          ...(error.field ? { field: error.field } : {}),
+        } : {}),
       })
       return reply(503, { status: 'unavailable', message: 'Catalog connection is unavailable.', requestId: request.requestId })
     }

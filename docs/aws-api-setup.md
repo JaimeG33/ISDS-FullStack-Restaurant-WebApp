@@ -45,7 +45,7 @@ Choose two suitable Lambda subnets in different availability zones. Verify route
 1. Create `burgerlab-catalog-api` with Node.js 24, x86_64, and an execution role with basic Lambda logging permissions.
 2. Add `AWSLambdaVPCAccessExecutionRole` to that role, plus the inline policy below with the actual secret ARN. A customer-managed encryption key also requires appropriate `kms:Decrypt` permission and key policy.
 3. Configure Lambda with the RDS VPC, selected subnets, and `burgerlab-api` security group.
-4. Set memory to 256 MB, timeout to 20 seconds, and reserved concurrency to 2. If the account quota prevents reservation, resolve the quota before opening the endpoint for testing.
+4. Set memory to 256 MB and timeout to 20 seconds. Original target: reserved concurrency 2. On 2026-11-28 the project quota was 10; the user approved deferring reservation and using the throttled demo described below. Keep shared concurrency unchanged. API throttling is best effort and does not enforce a two-execution or two-connection maximum. Reassess before broader traffic.
 5. Set `DB_SECRET_ARN` to the secret ARN, `DB_SSL_CA_PATH=certs/global-bundle.pem`, and `ALLOWED_ORIGINS=http://localhost:5173,https://YOUR_AMPLIFY_HOST`. Lambda supplies its AWS Region automatically.
 6. Locally run `npm run download-ca --workspace backend`, then `npm run package:backend`. Upload `backend/dist/burgerlab-api.zip` through Upload from → .zip file.
 7. Set the runtime handler to `lambda.handler`. The ZIP contains `lambda.cjs` at its root.
@@ -68,7 +68,7 @@ Create an API Gateway HTTP API named `burgerlab-catalog` with a Lambda integrati
 
 Configure CORS with exact Amplify and local Vite origins, methods GET and OPTIONS, and credentials disabled. No custom request headers are needed. Keep origins synchronized with Lambda's `ALLOWED_ORIGINS`. Set stage throttling to 2 requests/second and burst 2. Excess traffic may receive HTTP 429.
 
-Set `VITE_API_BASE_URL` to the API invoke URL without a trailing slash in local frontend configuration and Amplify build environment variables. Set `VITE_SHOW_CONNECTION_TEST=true`. Restart local Vite and redeploy Amplify to apply build-time configuration. Amplify keeps its existing frontend build and `frontend/dist` output path.
+Set `VITE_API_BASE_URL` to the API invoke URL without a trailing slash in ignored local frontend configuration and only the `database-implementation` Amplify branch environment variables. Set `VITE_SHOW_CONNECTION_TEST=true`. Restart local Vite and deploy that branch to apply build-time configuration. Reuse the existing frontend build and `frontend/dist` output path; preserve the main deployment and app-wide settings. Use the test branch origin in both API Gateway CORS and Lambda's origin gate. Current resource IDs and results are in [the progress log](api-connection-progress.md).
 
 ## Verify
 

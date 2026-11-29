@@ -2,6 +2,30 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createApi } from '../src/api.js'
 import { catalogResponse, type CatalogRow } from '../src/catalog.js'
+import { DatabaseDiagnosticError, databaseStep } from '../src/diagnostics.js'
+
+test('stage diagnostics omit raw messages, credentials, SQL and paths', async () => {
+  for (const code of ['ENOENT', 'HANDSHAKE_SSL_ERROR', 'secret-password']) {
+    const logs: Record<string, string>[] = []
+    const api = createApi(async () => databaseStep('certificate_read', () => {
+      throw Object.assign(new Error('secret-password private-host private SQL'), { code, path: 'private-path' })
+    }), [], entry => logs.push(entry))
+    const response = await api({ method: 'GET', path: '/api/catalog/connection-test', requestId: 'safe-id' })
+    assert.equal(response.statusCode, 503)
+    assert.equal(logs[0].stage, 'certificate_read')
+    assert.equal(logs[0].code, code === 'secret-password' ? 'DATABASE_UNAVAILABLE' : code)
+    assert.doesNotMatch(JSON.stringify(logs) + response.body, /secret-password|private-host|private SQL|private-path/)
+    assert.doesNotMatch(response.body, /certificate_read|ENOENT|HANDSHAKE_SSL_ERROR/)
+  }
+})
+
+test('configuration diagnostics identify only the missing field in logs', async () => {
+  const logs: Record<string, string>[] = []
+  const api = createApi(async () => { throw new DatabaseDiagnosticError('configuration', 'INVALID_DATABASE_CONFIGURATION', 'dbname') }, [], entry => logs.push(entry))
+  const response = await api({ method: 'GET', path: '/api/catalog/connection-test', requestId: 'safe-id' })
+  assert.equal(logs[0].field, 'dbname')
+  assert.doesNotMatch(response.body, /dbname|configuration/)
+})
 
 const row = {
   catalogVersion: '9007199254740993',
