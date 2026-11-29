@@ -2,7 +2,7 @@
 
 ## Current checkpoint — November 29, 2026
 
-Step 1, database-backed catalog integration, is implemented on the isolated `database-implementation` branch. The connection and catalog API are deployed to AWS; frontend source changes are complete locally and awaiting commit/push so Amplify can build the isolated test branch. `main` and the database were not changed. This file records implementation decisions and verification so later account/payment work can build on evidence instead of inferred schema details.
+Step 1, database-backed catalog integration, is implemented and accepted on the isolated `database-implementation` branch. The connection and catalog API are deployed to AWS; frontend source is committed and hosted on the test branch. `main` and the database were not changed. This file records implementation decisions and verification so later account/payment work can build on evidence instead of inferred schema details.
 
 ### Implemented
 
@@ -23,14 +23,16 @@ Step 1, database-backed catalog integration, is implemented on the isolated `dat
 - `npm run build`, `npm run lint`, all 11 backend tests, backend bundle build, and `git diff --check` passed locally before the final checkout copy edits. Re-run before pushing those edits.
 - Browser scenario previously passed removal/extras, cart persistence, changed-price blocking, outage/retry, recovery, simulated receipt and mobile overflow. Re-run after the final checkout copy edits.
 - Amplify `database-implementation` job 3 (commit `99b3963`) succeeded, but predates these unpushed source changes. It is not acceptance of the current code.
+- Commit `3857f0b4f1c5290bc3d6d3b116f2d3ae61793cbf` (`Implement database-backed catalog for test branch`) was pushed only to `database-implementation`. Amplify job 4 for that commit completed BUILD, DEPLOY and VERIFY successfully.
+- Hosted Edge browser check passed against `https://database-implementation.d3hphetax4mmzy.amplifyapp.com`: six products, vanilla milkshake visible, fries Medium `$3.49`, Large `$3.99` in cart, `/api/catalog` HTTP 200 with `cache-control: no-store`, no page errors and no overflow at 390px.
+- Local Edge browser scenario passed: extra/removal rules, cart persistence with database IDs, changed-price blocking, API outage/retry/recovery, demo order creation, and no payment card fields. Mobile 390px width passed.
+- After hosted acceptance, changed only the `database-implementation` Amplify branch's `VITE_SHOW_CONNECTION_TEST` from `true` to `false`; preserved `AMPLIFY_MONOREPO_APP_ROOT`, `VITE_API_BASE_URL`, auto-build and all main-branch settings. This change is included in the next test-branch build triggered by the decision-record commit.
 
-### Next action / current state
+### Result and handoff
 
-1. Re-run frontend build/lint, backend tests/build, and browser scenario against the final tree.
-2. Inspect git diff and commit/push only `database-implementation`; the push triggers the test branch Amplify build. Preserve `main`.
-3. Wait for the new Amplify job to succeed, then browser-check hosted menu, real API request, customizations, cart, stale/outage states where practical, and mobile width.
-4. Once hosted acceptance passes, set only the test branch's `VITE_SHOW_CONNECTION_TEST=false` and rebuild to remove the now-redundant connection diagnostic panel. Keep `/api/catalog` and the menu's own user-facing loading/error states.
-5. Mark Step 1 complete only after the new hosted build and acceptance checks pass. Do not move to Step 2 until the user asks.
+Step 1 is complete: the customer catalog/menu/cart/checkout recap reads from the live database via the deployed backend, with ID-based versioned carts and truthful unavailable/stale states. The isolated hosted test branch passed its browser acceptance check. Existing demo account, staff queue and simulated order records remain local prototype data; checkout creates only a local demo order and captures no card data. No order/account/payment/inventory API was added. These are the explicit boundaries for Step 2 (accounts and order foundation) and the later test-mode payment milestone.
+
+The branch-only `VITE_SHOW_CONNECTION_TEST=false` update followed the accepted job 4. The decision-record update being committed next triggers another Amplify build; verify that build succeeds and that the branch remains on the same API URL. Preserve `main`. The earlier `backend-integration-plan.md` is an interrupted draft; this record and the prior reviewed plan supersede its pending-verification wording, guest-first release recommendation, and ambiguous remove/extra interaction.
 
 ### Completed verification
 
