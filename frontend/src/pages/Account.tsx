@@ -3,6 +3,7 @@ import { AccountApiError } from '../auth/AccountApiError'
 import { type AccountOrder, type AccountProfile, useAuth } from '../auth/AuthProvider'
 import { Button, Field } from '../components/ui'
 import { NavBar, SiteFooter } from '../components/NavBar'
+import { navigate } from '../lib/router'
 
 type Mode = 'signIn' | 'signUp' | 'confirm' | 'forgot' | 'reset'
 
@@ -16,6 +17,7 @@ export function Account() {
   const [mode, setMode] = useState<Mode>('signIn')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
@@ -69,7 +71,15 @@ export function Account() {
     event.preventDefault()
     if (mode === 'signIn') void run(() => auth.signIn(email, password))
     else if (mode === 'signUp') void run(async () => { await auth.signUp(email, password); setMode('confirm'); setMessage('Check your email for the confirmation code.') })
-    else if (mode === 'confirm') void run(async () => { await auth.confirmSignUp(email, code); setMode('signIn'); setMessage('Email confirmed. Sign in to continue.') })
+    else if (mode === 'confirm') void run(async () => {
+      await auth.confirmSignUp(email, code)
+      try {
+        await auth.signIn(email, password)
+      } catch {
+        setMode('signIn')
+        setMessage('Email confirmed. Sign in to complete your profile.')
+      }
+    })
     else if (mode === 'forgot') void run(async () => { await auth.requestPasswordReset(email); setMode('reset'); setMessage('Check your email for a password reset code.') })
     else void run(async () => { await auth.confirmPasswordReset(email, code, password); setMode('signIn'); setMessage('Password updated. Sign in to continue.') })
   }
@@ -77,11 +87,16 @@ export function Account() {
   const saveProfile = (event: FormEvent) => {
     event.preventDefault()
     void run(async () => {
+      const creatingProfile = !profile
       const saved = await auth.accountRequest<AccountProfile>('/api/account/me', {
         method: 'PUT',
         body: JSON.stringify({ FName: firstName, LName: lastName, Phone: phone || null }),
       })
       setProfile(saved)
+      if (creatingProfile) {
+        navigate('/')
+        return
+      }
       setMessage('Your profile is saved.')
       try {
         const history = await auth.accountRequest<{ orders: AccountOrder[] }>('/api/account/me/orders')
@@ -92,16 +107,36 @@ export function Account() {
     })
   }
 
+  const titles: Record<Mode, string> = {
+    signIn: 'Welcome back',
+    signUp: 'Create your account',
+    confirm: 'Verify your email',
+    forgot: 'Reset your password',
+    reset: 'Choose a new password',
+  }
+  const descriptions: Record<Mode, string> = {
+    signIn: 'Sign in to manage your profile and view your orders.',
+    signUp: 'Start with your email and a password. You’ll verify your email next.',
+    confirm: 'Enter the code sent to your email to continue to your profile.',
+    forgot: 'We’ll email you a code to reset your password.',
+    reset: 'Enter your email code and choose a new password.',
+  }
+
   return (
     <div className="page">
       <NavBar active="account" />
       <main className="section account-page">
-        <section className="card account-card">
+        <section className={`card account-card account-card--${auth.user ? 'profile' : mode}`}>
         <div className="stack-8">
           <p className="eyebrow">CUSTOMER ACCOUNT</p>
-          <h1 className="display page-title page-title--30">{auth.user ? 'Your account' : 'Sign in or create an account'}</h1>
-          <p className="muted small">Manage your profile and view orders placed while signed in.</p>
+          <h1 className="display page-title page-title--30">{auth.user ? profile ? 'Your account' : 'Complete your profile' : titles[mode]}</h1>
+          <p className="muted small">{auth.user ? profile ? 'Manage your profile and view orders placed while signed in.' : 'Add your name to finish setting up your account.' : descriptions[mode]}</p>
         </div>
+
+        {!auth.user && <div className="account-stage" aria-live="polite">
+          <span className="account-stage__marker">{mode === 'signIn' ? 'SIGN IN' : mode === 'signUp' ? 'STEP 1 OF 3' : mode === 'confirm' ? 'STEP 2 OF 3' : 'PASSWORD HELP'}</span>
+          <span>{mode === 'signIn' ? 'Already have an account?' : mode === 'signUp' ? 'Your login details' : mode === 'confirm' ? 'Check your inbox' : 'Account recovery'}</span>
+        </div>}
 
         {!auth.configured && <div className="info-box" role="status">Customer sign-in is not configured in this environment.</div>}
         {error && <p className="info-box account-error" role="alert">{error}</p>}
@@ -116,7 +151,7 @@ export function Account() {
               <button className="text-btn" type="button" onClick={() => void run(auth.signOut)}>Sign out</button>
             </div>
             <form className="stack-14" onSubmit={saveProfile}>
-              <h2 className="h-20">Profile</h2>
+              <div className="account-profile-heading"><span className="account-stage__marker">{profile ? 'PROFILE' : 'STEP 3 OF 3'}</span><h2 className="h-20">{profile ? 'Profile' : 'Your details'}</h2></div>
               <div className="account-name-row">
                 <Field label="First name" autoComplete="given-name" maxLength={100} required value={firstName} onChange={event => setFirstName(event.target.value)} />
                 <Field label="Last name" autoComplete="family-name" maxLength={100} required value={lastName} onChange={event => setLastName(event.target.value)} />
@@ -141,9 +176,14 @@ export function Account() {
           </div>
         ) : (
           <form className="stack-14" onSubmit={submitAuth}>
-            {mode !== 'confirm' && mode !== 'reset' && <Field label="Email" type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} />}
-            {(mode === 'confirm' || mode === 'reset') && <Field label="Email" type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} />}
-            {(mode === 'signIn' || mode === 'signUp' || mode === 'reset') && <Field label={mode === 'reset' ? 'New password' : 'Password'} type="password" autoComplete={mode === 'signIn' ? 'current-password' : 'new-password'} minLength={12} required value={password} onChange={event => setPassword(event.target.value)} />}
+            <Field label="Email" type="email" autoComplete="email" required value={email} onChange={event => setEmail(event.target.value)} />
+            {(mode === 'signIn' || mode === 'signUp' || mode === 'reset') && <label className="field">
+              <span className="field__label">{mode === 'reset' ? 'New password' : 'Password'}</span>
+              <span className="account-password">
+                <input className="field__input" type={showPassword ? 'text' : 'password'} autoComplete={mode === 'signIn' ? 'current-password' : 'new-password'} minLength={12} required value={password} onChange={event => setPassword(event.target.value)} />
+                <button type="button" className="account-password__toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword(value => !value)}>{showPassword ? 'Hide' : 'Show'}</button>
+              </span>
+            </label>}
             {(mode === 'confirm' || mode === 'reset') && <Field label="Email code" inputMode="numeric" autoComplete="one-time-code" required value={code} onChange={event => setCode(event.target.value)} />}
             <Button type="submit" disabled={!auth.configured || busy}>{busy ? 'Please wait…' : ({ signIn: 'Sign in', signUp: 'Create account', confirm: 'Confirm email', forgot: 'Send reset code', reset: 'Update password' }[mode])}</Button>
             <div className="row-8 account-switches">
