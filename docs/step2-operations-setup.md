@@ -1,6 +1,6 @@
 # Step 2 operations backend setup
 
-Status: customer identity migration, grants, secret, and operations Lambda/API deployment are complete on the test infrastructure. Frontend branch rollout and authenticated end-to-end acceptance are pending.
+Status: customer identity migration, grants, secret, operations Lambda/API deployment, and isolated frontend rollout are complete. A synthetic Cognito account passed authenticated profile/history acceptance; the second-identity isolation test and temporary deployment-bucket cleanup remain.
 
 ## Decisions recorded
 
@@ -35,7 +35,7 @@ The auditor account and secret are not reused. The user stored `burgerlab/accoun
 
 ## AWS deployment record
 
-On November 29, 2026 (Pacific time), the separate `burgerlab-account-operations-api` Lambda and role were created. The role has VPC execution access and `GetSecretValue` only for `burgerlab/account-operations`. The Lambda uses the existing API VPC/subnets/security-group path and has three API Gateway routes, all using JWT authorizer `wwpysk`. API CORS now includes PUT and the Authorization/Content-Type headers. Public health/catalog still return 200, anonymous account GETs return 401, and account PUT preflight returns 204. The isolated Amplify branch now has public Cognito configuration; source code still requires a branch push/build before that UI is live.
+On November 29, 2026 (Pacific time), the separate `burgerlab-account-operations-api` Lambda and role were created. The role has VPC execution access and `GetSecretValue` only for `burgerlab/account-operations`. The Lambda uses the existing API VPC/subnets/security-group path and has three API Gateway routes, all using JWT authorizer `wwpysk`. API CORS now includes PUT and the Authorization/Content-Type headers. Public health/catalog still return 200, anonymous account GETs return 401, and account PUT preflight returns 204. The isolated Amplify branch has public Cognito configuration and serves the newly built account UI from commit `2b23b6a`. A temporary S3 bucket `burgerlab-step2-deploy-372684705982` was used to pass the operations ZIP to Lambda and should be removed after AWS sign-in is renewed.
 
 Deployment specification:
 
@@ -63,5 +63,7 @@ These pool/client identifiers are public frontend configuration, not secrets. Th
 ## Verification gate
 
 Local verification passed with user approval on November 29, 2026: frontend production build, frontend lint, backend TypeScript/esbuild build, operations ZIP packaging, and 17 backend unit tests. New account tests use mock MySQL connections and do not contact AWS/RDS. After the database owner applies the migration and provisions the dedicated principal/secret, AWS/Cognito integration verification still requires explicit approval. That acceptance flow will create/update a `CUSTOMER` row. Deployment and Amplify push remain separate approval steps. Keep `main` unchanged.
+
+Live acceptance after the user's instruction to finish Step 2: synthetic Cognito identity `step2-acceptance-1796014013411@example.com` signed in; initial profile GET returned 404, profile PUT returned 200, subsequent profile GET and private history GET returned 200, and retrying the same profile PUT returned 200. Returned profile matched the test values and history was empty. The corresponding synthetic `CUSTOMER` row remains for traceability; remove it only under a separate data-cleanup decision. The test did not verify two-identity isolation or email verification/password reset in a real inbox.
 
 Planned verification after prerequisites: compile/package both Lambda handlers; exercise Cognito confirmation/sign-in/profile create/update; confirm missing/invalid JWTs are rejected by API Gateway; use two test identities to confirm private-history isolation; and confirm retrying profile writes leaves one subject mapping. Account acceptance writes a customer test record, so remove/retain that record only under the user's explicit data-cleanup direction.
