@@ -55,3 +55,7 @@ npm run package:backend
 ```
 
 Packaging creates `backend/dist/burgerlab-api.zip` with the handler and public CA bundle. Download the CA bundle first. Follow [AWS console setup](../docs/aws-api-setup.md) to deploy and verify RDS access.
+
+## Customer account operations (Step 2)
+
+The protected account/profile/history implementation is a separate Lambda entry point. `npm run package:operations --workspace backend` creates `backend/dist/burgerlab-operations-api.zip`. It must use a separate Lambda role and `burgerlab/account-operations` secret; never deploy it with the catalog reader role or credential. Its migration, narrowly scoped grants, routes, CORS, and deployment checklist are recorded in [Step 2 operations setup](../docs/step2-operations-setup.md). Do not deploy it until the database owner has reviewed/applied the migration and provisioned the operations principal.

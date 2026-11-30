@@ -10,3 +10,11 @@ await build({
   format: 'cjs',
   bundle: true,
 })
+await build({
+  entryPoints: ['src/operations-lambda.ts'],
+  outfile: 'dist/operations-lambda.cjs',
+  platform: 'node',
+  target: 'node24',
+  format: 'cjs',
+  bundle: true,
+})

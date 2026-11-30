@@ -1,7 +1,7 @@
 import { useStore } from '../state/store'
 import { Logo } from './ui'
 
-type Section = 'home' | 'menu' | 'status' | 'cart'
+type Section = 'home' | 'menu' | 'status' | 'cart' | 'account'
 
 /** Customer top bar. On checkout it shows the Cart → Checkout → Confirmation steps instead of links. */
 export function NavBar({ active, steps }: { active?: Section; steps?: 'checkout' }) {
@@ -32,6 +32,9 @@ export function NavBar({ active, steps }: { active?: Section; steps?: 'checkout'
           </a>
           <a href="#/menu" className="navlink" aria-current={active === 'menu' ? 'page' : undefined}>
             Menu
+          </a>
+          <a href="#/account" className="navlink" aria-current={active === 'account' ? 'page' : undefined}>
+            Account
           </a>
           <a
             href={lastOrderId ? `#/order/${lastOrderId}` : '#/track'}

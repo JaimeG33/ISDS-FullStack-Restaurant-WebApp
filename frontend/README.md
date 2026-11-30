@@ -17,6 +17,7 @@ npm run dev
 | C4 · Cart | `#/cart` | `src/pages/Cart.tsx` |
 | C5 · Checkout | `#/checkout` | `src/pages/Checkout.tsx` |
 | C6 · Order status | `#/order/<number>` or `#/track` | `src/pages/OrderStatus.tsx` |
+| Customer account | `#/account` | `src/pages/Account.tsx` |
 | E1 · Staff sign-in | `#/staff` | `src/pages/staff/SignIn.tsx` |
 | E2/E3 · Active orders + order drawer | `#/staff/orders[/<number>]` | `src/pages/staff/ActiveOrders.tsx` |
 | E4 · Past sales | `#/staff/sales` | `src/pages/staff/PastSales.tsx` |
@@ -36,11 +37,13 @@ Cooks only see Active orders; managers see every screen.
 
 ## Where things live
 
-- `src/data/menu.ts` — menu items, prices, sizes, extras, prep times (sample data; swap for API calls later)
+- `src/data/menu.ts` — presentation labels and shared formatting; live menu and allowed customization data come from the catalog API
 - `src/data/staff.ts` — sample kitchen tickets, sales, stock, reports, demo staff logins
 - `src/lib/order.ts` — price / tax (9%) / prep-time math (busy multiplier ×1.25)
-- `src/state/` — cart + orders state, saved in the browser's localStorage (no backend yet)
+- `src/state/` — cart state in browser storage; customer profile/history use protected account API routes. Checkout/staff order flows remain simulated until later milestones.
 - `src/index.css` + `src/styles/` — design tokens (colors, fonts) and screen styles
 - `src/assets/` — food photos and logo exported from Figma
 
-All data is synthetic and stays in the browser. Card numbers are never stored (only the last four digits).
+Catalog data comes from the database. Customer order checkout and staff screens still use simulated records and do not persist purchases. Card numbers are never sent to a backend (the demo only keeps the last four digits in browser state).
+
+Customer accounts use the Cognito User Pool configured through `VITE_COGNITO_USER_POOL_ID` and `VITE_COGNITO_USER_POOL_CLIENT_ID`. The account API requires the separate operations Lambda, schema migration, operations database principal, and protected API Gateway routes described in `../docs/step2-operations-setup.md`; those activation steps are not yet deployed. Existing checkout and kitchen workflows remain simulations and do not create order-history records.

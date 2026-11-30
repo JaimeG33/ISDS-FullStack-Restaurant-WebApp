@@ -1,0 +1,57 @@
+{
+  "server": {
+    "serverVersion": "8.4.11",
+    "lowerCaseTableNames": "0",
+    "schemaName": "TheBurgerLab",
+    "principal": "Burgerlab_schema_auditor@%"
+  },
+  "visibleTables": [
+    "CATALOG_VERSION",
+    "CUSTOMER",
+    "CUSTOMER_ORDER",
+    "CUSTOMIZATION_INDEX",
+    "EMPLOYEE",
+    "IMAGE_ASSET",
+    "INGREDIENT",
+    "INVENTORY",
+    "INVENTORY_MOVEMENT",
+    "MENU_ITEM",
+    "MENU_ITEM_ALLOWED_MODIFICATION",
+    "MENU_ITEM_IMAGE",
+    "MENU_ITEM_VARIANT",
+    "ORDER_ITEM_LIST",
+    "PAYMENT",
+    "RECIPE_INGREDIENT",
+    "UI_IMAGE_ASSIGNMENT"
+  ],
+  "definitions": {
+    "CUSTOMER": {
+      "ok": true,
+      "ddl": "CREATE TABLE `CUSTOMER` (\n  `CustomerID` int unsigned NOT NULL,\n  `FName` varchar(100) NOT NULL,\n  `LName` varchar(100) NOT NULL,\n  `Phone` varchar(15) DEFAULT NULL,\n  `Email` varchar(100) DEFAULT NULL,\n  PRIMARY KEY (`CustomerID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"
+    },
+    "CUSTOMER_ORDER": {
+      "ok": true,
+      "ddl": "CREATE TABLE `CUSTOMER_ORDER` (\n  `OrderID` int unsigned NOT NULL,\n  `CustomerID` int unsigned DEFAULT NULL,\n  `FName` varchar(100) NOT NULL,\n  `LName` varchar(100) NOT NULL,\n  `Phone` varchar(15) DEFAULT NULL,\n  `OrderDate` datetime NOT NULL,\n  `Stat` varchar(30) NOT NULL,\n  `SubTotal` decimal(10,2) NOT NULL,\n  `Tax` decimal(10,2) NOT NULL,\n  `Total` decimal(10,2) NOT NULL,\n  `BasePrepSeconds` int unsigned DEFAULT NULL,\n  `BusynessMultiplier` decimal(6,3) NOT NULL DEFAULT '1.000',\n  `EstimateCalculatedAt` datetime DEFAULT NULL,\n  `EstimatedReadyAt` datetime DEFAULT NULL,\n  PRIMARY KEY (`OrderID`),\n  KEY `CustomerID` (`CustomerID`),\n  CONSTRAINT `CUSTOMER_ORDER_ibfk_1` FOREIGN KEY (`CustomerID`) REFERENCES `CUSTOMER` (`CustomerID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"
+    },
+    "ORDER_ITEM_LIST": {
+      "ok": true,
+      "ddl": "CREATE TABLE `ORDER_ITEM_LIST` (\n  `OrderItemID` int unsigned NOT NULL,\n  `OrderID` int unsigned NOT NULL,\n  `MenuItemID` int unsigned NOT NULL,\n  `VariantID` int unsigned NOT NULL,\n  `Quantity` int unsigned NOT NULL,\n  `ItemNameAtPurchase` varchar(150) NOT NULL,\n  `VariantNameAtPurchase` varchar(150) NOT NULL,\n  `BasePriceAtPurchase` decimal(10,2) NOT NULL,\n  `UnitFinalPrice` decimal(10,2) NOT NULL,\n  `TotalItemPrice` decimal(10,2) NOT NULL,\n  PRIMARY KEY (`OrderItemID`),\n  KEY `OrderID` (`OrderID`),\n  KEY `MenuItemID` (`MenuItemID`),\n  KEY `VariantID` (`VariantID`),\n  CONSTRAINT `ORDER_ITEM_LIST_ibfk_1` FOREIGN KEY (`OrderID`) REFERENCES `CUSTOMER_ORDER` (`OrderID`),\n  CONSTRAINT `ORDER_ITEM_LIST_ibfk_2` FOREIGN KEY (`MenuItemID`) REFERENCES `MENU_ITEM` (`MenuItemID`),\n  CONSTRAINT `ORDER_ITEM_LIST_ibfk_3` FOREIGN KEY (`VariantID`) REFERENCES `MENU_ITEM_VARIANT` (`VariantID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"
+    },
+    "CUSTOMIZATION_INDEX": {
+      "ok": true,
+      "ddl": "CREATE TABLE `CUSTOMIZATION_INDEX` (\n  `CustomID` int unsigned NOT NULL,\n  `OrderItemID` int unsigned NOT NULL,\n  `IngredientID` int unsigned NOT NULL,\n  `QuantityDelta` decimal(10,2) NOT NULL,\n  `PriceAdjAtPurchase` decimal(10,2) NOT NULL,\n  `IngredientNameAtPurchase` varchar(150) NOT NULL,\n  PRIMARY KEY (`CustomID`),\n  KEY `OrderItemID` (`OrderItemID`),\n  KEY `IngredientID` (`IngredientID`),\n  CONSTRAINT `CUSTOMIZATION_INDEX_ibfk_1` FOREIGN KEY (`OrderItemID`) REFERENCES `ORDER_ITEM_LIST` (`OrderItemID`),\n  CONSTRAINT `CUSTOMIZATION_INDEX_ibfk_2` FOREIGN KEY (`IngredientID`) REFERENCES `INGREDIENT` (`IngredientID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"
+    },
+    "PAYMENT": {
+      "ok": true,
+      "ddl": "CREATE TABLE `PAYMENT` (\n  `PaymentID` int unsigned NOT NULL,\n  `OrderID` int unsigned NOT NULL,\n  `AmountPaid` decimal(10,2) NOT NULL,\n  `PaymentStatus` varchar(30) NOT NULL,\n  `PaymentRef` varchar(255) DEFAULT NULL,\n  `PaymentDate` datetime NOT NULL,\n  PRIMARY KEY (`PaymentID`),\n  KEY `OrderID` (`OrderID`),\n  CONSTRAINT `PAYMENT_ibfk_1` FOREIGN KEY (`OrderID`) REFERENCES `CUSTOMER_ORDER` (`OrderID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"
+    },
+    "EMPLOYEE": {
+      "ok": true,
+      "ddl": "CREATE TABLE `EMPLOYEE` (\n  `EmployeeID` int NOT NULL,\n  `FName` varchar(25) NOT NULL,\n  `LName` varchar(25) NOT NULL,\n  `Email` varchar(15) NOT NULL,\n  `Position` varchar(30) NOT NULL,\n  `AuthSubjectID` varchar(100) DEFAULT NULL,\n  PRIMARY KEY (`EmployeeID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"
+    },
+    "INVENTORY_MOVEMENT": {
+      "ok": true,
+      "ddl": "CREATE TABLE `INVENTORY_MOVEMENT` (\n  `MovementID` int unsigned NOT NULL,\n  `IngredientID` int unsigned NOT NULL,\n  `OrderItemID` int unsigned DEFAULT NULL,\n  `EmployeeID` int DEFAULT NULL,\n  `QuantityChangeUsageUnits` decimal(12,3) NOT NULL,\n  `MovementType` varchar(30) NOT NULL,\n  `OccurredAt` datetime NOT NULL,\n  PRIMARY KEY (`MovementID`),\n  KEY `IngredientID` (`IngredientID`),\n  KEY `OrderItemID` (`OrderItemID`),\n  KEY `EmployeeID` (`EmployeeID`),\n  CONSTRAINT `INVENTORY_MOVEMENT_ibfk_1` FOREIGN KEY (`IngredientID`) REFERENCES `INGREDIENT` (`IngredientID`),\n  CONSTRAINT `INVENTORY_MOVEMENT_ibfk_2` FOREIGN KEY (`OrderItemID`) REFERENCES `ORDER_ITEM_LIST` (`OrderItemID`),\n  CONSTRAINT `INVENTORY_MOVEMENT_ibfk_3` FOREIGN KEY (`EmployeeID`) REFERENCES `EMPLOYEE` (`EmployeeID`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci"
+    }
+  }
+}

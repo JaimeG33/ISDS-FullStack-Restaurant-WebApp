@@ -6,6 +6,7 @@ import { Checkout } from './pages/Checkout'
 import { Home } from './pages/Home'
 import { Menu } from './pages/Menu'
 import { OrderStatus } from './pages/OrderStatus'
+import { Account } from './pages/Account'
 import { ActiveOrders } from './pages/staff/ActiveOrders'
 import { Inventory } from './pages/staff/Inventory'
 import { MenuManagement } from './pages/staff/MenuManagement'
@@ -34,6 +35,7 @@ function App() {
     if (path === '/cart') return <Cart />
     if (path === '/checkout') return <Checkout />
     if (path === '/track') return <OrderStatus />
+    if (path === '/account') return <Account />
     const order = /^\/order\/(\d+)$/.exec(path)
     if (order) return <OrderStatus orderId={Number(order[1])} />
 
