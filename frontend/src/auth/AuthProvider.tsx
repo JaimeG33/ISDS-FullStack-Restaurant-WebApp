@@ -21,7 +21,9 @@ const apiBaseUrl = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/$/, '')
 const configured = Boolean(userPoolId && userPoolClientId)
 
 if (configured) {
-  Amplify.configure({ Auth: { Cognito: { userPoolId: userPoolId!, userPoolClientId: userPoolClientId! } } })
+  const authConfig = { Cognito: { userPoolId: userPoolId!, userPoolClientId: userPoolClientId! } }
+  Amplify.configure({ Auth: authConfig }, { Auth: { tokenProvider: cognitoUserPoolsTokenProvider } })
+  cognitoUserPoolsTokenProvider.setAuthConfig(authConfig)
   // Keep browser sessions scoped to the current tab instead of persisting refresh tokens in localStorage.
   cognitoUserPoolsTokenProvider.setKeyValueStorage({
     setItem: async (key, value) => { window.sessionStorage.setItem(key, value) },
