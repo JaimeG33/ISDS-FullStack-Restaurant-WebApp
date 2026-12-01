@@ -2,6 +2,8 @@
 
 Updated November 30, 2026. This records the current implementation boundary and the decisions used to avoid schema and payment assumptions.
 
+Status: database migration, limited writer, Lambda/API, and isolated frontend rollout are live. Synthetic guest checkout acceptance passed. Signed-in checkout and interactive full-cart browser testing remain to be checked with a test customer session.
+
 ## Decisions and verified facts
 
 - The class project uses only two fake card numbers in the browser: `0000 0000 0000 0001` approves and `0000 0000 0000 0002` declines. The browser sends only `SIM-APPROVE` or `SIM-DECLINE`; no card number, expiration, security code, or card name is sent or stored. There is no payment provider and no real charge.
@@ -35,4 +37,5 @@ Updated November 30, 2026. This records the current implementation boundary and 
 - Created `burgerlab-simulated-checkout-api` Lambda with its own role. It uses the existing VPC/subnets/security group and can read only the catalog reader and checkout writer secrets. API Gateway `z0l6941rtl` now routes quote, guest checkout, JWT-protected account checkout, and guest receipt to this Lambda. CORS permits the isolated frontend origin, `POST`, and the private receipt header. The temporary S3 deployment bucket was removed.
 - Live public quote checks passed for a base burger ($6.49 + $0.58 tax = $7.07) and a permitted extra ($8.49 + $0.76 tax = $9.25). POST preflight returned 204; anonymous account checkout returned 401.
 - The first approved API test returned 503. A local live-database reproduction showed `LAST_INSERT_ID()` arrives as a string with the configured MySQL client options. The allocator now converts and bounds-checks that result; a regression test covers string IDs. The local reproduction committed synthetic order **#1**. The redeployed API then passed decline (402), approval (200, synthetic order **#2**), same-request retry (same order), correct-token receipt (200), wrong-token receipt (404), and tampered-total rejection (409). Both test sales are for `Step3 Acceptance`, $9.25 each, with one added ingredient. The synthetic data remains for traceability.
-- The isolated frontend flag remains disabled until the frontend rollout is verified.
+- Commit `09a3006` was pushed to `database-implementation`; Amplify job 12 completed BUILD, DEPLOY, and VERIFY successfully. The branch now has `VITE_ENABLE_SIMULATED_CHECKOUT=true`, and a headless Edge load of its checkout route displayed the new simulated checkout empty-cart state. `main` was not changed.
+- The hosted page was smoke-tested, but an interactive full-cart browser checkout and a signed-in account checkout have not yet been exercised end to end. The API guest flow, JWT rejection for anonymous account checkout, and account-path unit checks have passed. No real card number or card credentials were used.
