@@ -83,6 +83,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   )
 
   const removeLine = useCallback((key: string) => setCart((cart) => cart.filter((l) => l.key !== key)), [setCart])
+  const clearCart = useCallback(() => setCart(() => []), [setCart])
 
   const placeOrder = useCallback(
     (contact: { name: string; phone: string }) => {
@@ -122,7 +123,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       addLine,
       replaceLine,
       setQty,
-      removeLine,
+    removeLine,
+    clearCart,
       placeOrder,
       setOrderStatus,
       signIn: (user) => setSaved((s) => ({ ...s, staff: user })),
@@ -131,7 +133,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       closeCustomize: () => setCustomize(null),
       resetDemo: () => setSaved(fresh()),
     }),
-    [saved, customize, addLine, replaceLine, setQty, removeLine, placeOrder, setOrderStatus],
+    [saved, customize, addLine, replaceLine, setQty, removeLine, clearCart, placeOrder, setOrderStatus],
   )
 
   return <StoreContext.Provider value={store}>{legacyNotice && <div className="info-box" role="status">The menu now uses database IDs. Please rebuild your old demo cart. <button className="text-btn" onClick={() => setLegacyNotice(false)}>Dismiss</button></div>}{children}</StoreContext.Provider>

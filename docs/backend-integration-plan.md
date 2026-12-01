@@ -168,7 +168,7 @@ The following stages describe the full project path. They are proposed work, not
 | 0. Verified baseline | Sanitized schema/resource record, exact field mappings, catalog data checks and UI screenshots | Resolve unexpected metadata/data differences before depending on them |
 | 1. Customer catalog | Full catalog, variants/customization, stable images and real-ID cart; cache optimization follows correctness | Existing customer experience works from RDS on the test branch |
 | 2. Write and identity foundation | Server authorization, writer permissions, transaction boundaries, safe ID generation, durable retries and schema-gap proposals | A reviewed design exists for each write; unauthenticated/unauthorized direct requests are rejected |
-| 3. Guest checkout with test payments | Server quote, pending order and purchase snapshots, provider test payment, verified completion/recovery, private guest receipt/status access | Tampered totals rejected; retries/callbacks create one purchase; failed payment stays unconfirmed; snapshots survive catalog edits |
+| 3. Guest checkout with simulated payments | Server quote, order and purchase snapshots, fake-card approval/decline, retry recovery, private guest receipt/status access | Tampered totals rejected; retries create one purchase; declined simulation creates no sale; snapshots survive catalog edits |
 | 4. Kitchen and inventory processing | Shared staff queue, persisted transitions, estimate, agreed stock-consumption event, atomic inventory movements | Two browsers observe the same status; no double deduction, negative clamp or time-based false completion |
 | 5. Staff management and reporting | Variant-aware catalog editing, recipe/rule management, restock/correction history, actual sales/date-filtered reports | Saved edits survive sessions; catalog revision increments atomically; reports reconcile with purchases/payments |
 | 6. Requirement closure and release | Decide customer accounts/history, notifications, operating hours, remaining error/accessibility behavior and production capacity | Explicit requirement-by-requirement acceptance, followed by a separate main release decision |
@@ -214,7 +214,7 @@ Catalog management needs a variant selector inside the existing editor because p
 | Topic | Current recommendation or status |
 | --- | --- |
 | UI preservation | Required by the user; retain design and make only necessary behavioral/content corrections |
-| Payment mode | User confirmed provider test mode on November 29; provider selection remains open |
+| Payment mode | Superseded November 30: user chose fake-card simulation for the class project, without a provider or real charges; see `step3-simulated-checkout-progress.md` |
 | Next implementation boundary | Recommend baseline plus full customer catalog/customization/cart; no order writes in this first milestone |
 | Customer accounts | User confirmed Cognito User Pools on November 29, 2026. Implement customer accounts and private history using immutable token-subject mapping; never link legacy orders by email. |
 | Inventory event | Reconcile completed-order wording with paid-order design before checkout is considered complete |

@@ -1,6 +1,8 @@
 import { useCatalog } from '../state/catalog'
 import { cartIssue } from '../lib/catalog-cart'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
+import { useAuth } from '../auth/AuthProvider'
+import { checkoutCart, newGuestAccessToken, quoteCart, simulatedCheckoutEnabled, submitGuestCheckout, type ServerQuote } from '../lib/checkout-api'
 import { NavBar, SiteFooter } from '../components/NavBar'
 import { Button, Field, LinkButton } from '../components/ui'
 import { money } from '../data/menu'
@@ -32,6 +34,11 @@ const formatPhone = (v: string) => {
 }
 /** C5 · Checkout — UC 2.2 steps 2–5. Payment is SIMULATED: nothing is charged or sent anywhere. */
 export function Checkout() {
+  if (simulatedCheckoutEnabled) return <SimulatedCheckout />
+  return <DemoCheckout />
+}
+
+function DemoCheckout() {
   const { data } = useCatalog()
   const { cart, placeOrder } = useStore()
   const [mode, setMode] = useState<'guest' | 'signin'>('guest')
@@ -51,7 +58,7 @@ export function Checkout() {
     setTouched(true)
     if (Object.keys(errors).length || cart.length === 0 || blocked) return
     setPaying(true)
-    // Pretend to talk to the payment provider, then create the order.
+    // Local demo receipt while database-backed checkout is disabled.
     window.setTimeout(() => {
       try {
         const id = placeOrder({ name: form.name, phone: form.phone })
@@ -112,7 +119,7 @@ export function Checkout() {
           <fieldset className="stack-12">
             <legend className="eyebrow">Pickup details</legend>
             <Field label="ZIP code" inputMode="numeric" autoComplete="postal-code" value={form.zip} onChange={set('zip', (v) => digits(v).slice(0, 5))} error={show('zip')} placeholder="ZIP" />
-            <p className="info-box">This checkout creates a simulated demo receipt. Payment processing will be added with the provider's test mode in a later milestone.</p>
+            <p className="info-box">This checkout creates a local demo receipt. The database-backed fake-card checkout will be enabled after its database setup is complete.</p>
           </fieldset>
         </div>
 
@@ -152,4 +159,110 @@ export function Checkout() {
       <SiteFooter />
     </div>
   )
+}
+
+/** Database-backed checkout using only two explicitly fake card numbers. */
+function SimulatedCheckout() {
+  const { data } = useCatalog()
+  const { cart, clearCart } = useStore()
+  const auth = useAuth()
+  const [mode, setMode] = useState<'guest' | 'signin'>('guest')
+  const [firstName, setFirstName] = useState('')
+  const [lastName, setLastName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [zip, setZip] = useState('')
+  const [cardName, setCardName] = useState('')
+  const [cardNumber, setCardNumber] = useState('')
+  const [expiry, setExpiry] = useState('')
+  const [securityCode, setSecurityCode] = useState('')
+  const [quote, setQuote] = useState<ServerQuote | null>(null)
+  const [quoteError, setQuoteError] = useState('')
+  const [error, setError] = useState('')
+  const [paying, setPaying] = useState(false)
+  const blocked = cart.some(line => cartIssue(line, data?.items))
+  const cartKey = JSON.stringify(checkoutCart(cart))
+
+  useEffect(() => {
+    if (blocked || !cart.length) return
+    const controller = new AbortController()
+    void quoteCart(cart, controller.signal).then(value => { setQuote(value); setQuoteError('') }).catch(() => { if (!controller.signal.aborted) { setQuote(null); setQuoteError('Could not verify the current menu prices. Try again.') } })
+    return () => controller.abort()
+  }, [cartKey, blocked, cart])
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault()
+    setError('')
+    if (!quote || blocked || paying) return
+    const card = digits(cardNumber)
+    const simulation = card === '0000000000000001' ? 'SIM-APPROVE' : card === '0000000000000002' ? 'SIM-DECLINE' : null
+    if (!firstName.trim() || !lastName.trim() || digits(phone).length !== 10 || !/^\d{5}$/.test(zip) || !cardName.trim() || !/^\d{2}\/\d{2}$/.test(expiry) || !/^\d{3,4}$/.test(securityCode) || !simulation) {
+      setError('Complete all fields using one of the two fake card numbers shown below.')
+      return
+    }
+    if (mode === 'signin' && !auth.user) { setError('Sign in before placing an account order, or continue as guest.'); return }
+    setPaying(true)
+    void (async () => {
+      const storageKey = 'burgerlab-step3-pending-checkout'
+      type Pending = { cartKey: string; requestId: string; guestAccessToken: string }
+      let pending: Pending | null = null
+      try { pending = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null') as Pending | null } catch { /* Start a fresh request. */ }
+      if (!pending || pending.cartKey !== cartKey) {
+        pending = { cartKey, requestId: crypto.randomUUID(), guestAccessToken: newGuestAccessToken() }
+        try { sessionStorage.setItem(storageKey, JSON.stringify(pending)) } catch { /* The in-flight request still has its key. */ }
+      }
+      const body = { requestId: pending.requestId, guestAccessToken: pending.guestAccessToken, contact: { firstName, lastName, phone }, cart: checkoutCart(cart), simulation, acceptedTotal: quote.total }
+      try {
+        const response = mode === 'signin' ? { status: 200, data: await auth.accountRequest<Record<string, unknown>>('/api/account/checkout', { method: 'POST', body: JSON.stringify(body) }) } : await submitGuestCheckout(body)
+        if (response.status === 409 && response.data.code === 'QUOTE_CHANGED' && response.data.quote) { setQuote(response.data.quote as ServerQuote); setError('The order total changed. Review it before trying again.'); return }
+        if (response.status !== 200) { setError(typeof response.data.message === 'string' ? response.data.message : 'Checkout could not be completed.'); return }
+        const orderId = response.data.orderId
+        const token = response.data.guestAccessToken
+        if (typeof orderId !== 'number' || typeof token !== 'string') throw new Error('The order response was incomplete.')
+        try { sessionStorage.removeItem(storageKey) } catch { /* Ignore storage failures. */ }
+        clearCart()
+        navigate(`/order/${orderId}/${token}`)
+      } catch (reason) { setError(reason instanceof Error ? reason.message : 'Checkout is temporarily unavailable.') }
+      finally { setPaying(false) }
+    })()
+  }
+
+  if (!cart.length) return <div className="page"><NavBar steps="checkout" /><main className="section"><div className="card empty"><p>Your cart is empty.</p><LinkButton href="#/menu">Browse the menu</LinkButton></div></main></div>
+  return <div className="page">
+    <NavBar steps="checkout" />
+    <form className="section two-col two-col--checkout" onSubmit={submit} noValidate>
+      <div className="two-col__main stack-22">
+        <h1 className="display page-title">Checkout</h1>
+        <div className="segmented" role="group" aria-label="Guest or signed-in order">
+          <button type="button" aria-pressed={mode === 'guest'} onClick={() => setMode('guest')}>Continue as guest</button>
+          <button type="button" aria-pressed={mode === 'signin'} onClick={() => setMode('signin')}>Use my account</button>
+        </div>
+        {mode === 'signin' && !auth.user && <p className="info-box">Sign in on <a className="link" href="#/account">your account page</a>, then return to checkout.</p>}
+        <fieldset className="stack-12"><legend className="eyebrow">Pickup contact</legend>
+          <div className="row-14"><Field label="First name" autoComplete="given-name" maxLength={100} value={firstName} onChange={e => setFirstName(e.target.value)} /><Field label="Last name" autoComplete="family-name" maxLength={100} value={lastName} onChange={e => setLastName(e.target.value)} /></div>
+          <Field label="Phone number" type="tel" autoComplete="tel" value={phone} onChange={e => setPhone(formatPhone(e.target.value))} placeholder="(555) 214-7788" />
+        </fieldset>
+        <fieldset className="stack-12"><legend className="eyebrow">Fake card for class demo</legend>
+          <p className="info-box">No real payment is processed. Use <strong>0000 0000 0000 0001</strong> to approve or <strong>0000 0000 0000 0002</strong> to decline. Do not enter a real card.</p>
+          <Field label="Name on card" autoComplete="off" value={cardName} onChange={e => setCardName(e.target.value)} />
+          <Field label="Fake card number" inputMode="numeric" autoComplete="off" maxLength={19} value={cardNumber} onChange={e => setCardNumber(e.target.value.replace(/[^\d ]/g, '').slice(0, 19))} placeholder="0000 0000 0000 0001" />
+          <div className="row-14"><Field label="Expiration (MM/YY)" autoComplete="off" maxLength={5} value={expiry} onChange={e => setExpiry(e.target.value)} placeholder="12/30" /><Field label="Security code" type="password" inputMode="numeric" autoComplete="off" maxLength={4} value={securityCode} onChange={e => setSecurityCode(e.target.value.replace(/\D/g, ''))} placeholder="123" /></div>
+          <Field label="Billing ZIP code" inputMode="numeric" autoComplete="off" maxLength={5} value={zip} onChange={e => setZip(digits(e.target.value).slice(0, 5))} />
+          <p className="muted small">Card fields stay on this page. Only the selected fake approval or decline case is sent to the backend.</p>
+        </fieldset>
+      </div>
+      <aside className="card summary">
+        {blocked && <p role="alert" className="info-box">Your selections need review. <a href="#/cart">Return to your cart</a>.</p>}
+        <h2 className="display summary__title">Order recap</h2>
+        {cart.map(line => <div key={line.key} className="recap-row"><span>{recapLabel(line)}</span><span>{money(linePrice(line))}</span></div>)}
+        <hr className="divider" />
+        <div className="sum-row"><span>Subtotal</span><span>{quote ? money(Number(quote.subtotal)) : 'Checking…'}</span></div>
+        <div className="sum-row"><span>Tax</span><span>{quote ? money(Number(quote.tax)) : 'Checking…'}</span></div>
+        <div className="sum-row sum-row--total"><span>Total</span><span>{quote ? money(Number(quote.total)) : 'Checking…'}</span></div>
+        {quoteError && <p role="alert" className="field__error">{quoteError}</p>}
+        {error && <p role="alert" className="field__error">{error}</p>}
+        <Button type="submit" block disabled={!quote || blocked || paying || mode === 'signin' && !auth.user}>{paying ? 'Placing order…' : `Place simulated order${quote ? ` · ${money(Number(quote.total))}` : ''}`}</Button>
+        <p className="demo-note">Class demo: no real charge. Approved simulated orders are saved in the database.</p>
+      </aside>
+    </form><SiteFooter />
+  </div>
 }

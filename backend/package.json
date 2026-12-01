@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && node scripts/build.mjs",
     "package": "npm run build && node scripts/package.mjs",
     "package:operations": "npm run build && node scripts/package-operations.mjs",
+    "package:checkout": "npm run build && node scripts/package-checkout.mjs",
     "test": "node --import tsx --test test/*.test.ts",
     "download-ca": "node scripts/download-ca.mjs"
   },

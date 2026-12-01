@@ -18,3 +18,11 @@ await build({
   format: 'cjs',
   bundle: true,
 })
+await build({
+  entryPoints: ['src/checkout-lambda.ts'],
+  outfile: 'dist/checkout-lambda.cjs',
+  platform: 'node',
+  target: 'node24',
+  format: 'cjs',
+  bundle: true,
+})

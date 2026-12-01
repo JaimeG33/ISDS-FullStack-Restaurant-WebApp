@@ -36,6 +36,8 @@ function App() {
     if (path === '/checkout') return <Checkout />
     if (path === '/track') return <OrderStatus />
     if (path === '/account') return <Account />
+    const privateOrder = /^\/order\/(\d+)\/([A-Za-z0-9_-]{43})$/.exec(path)
+    if (privateOrder) return <OrderStatus orderId={Number(privateOrder[1])} accessToken={privateOrder[2]} />
     const order = /^\/order\/(\d+)$/.exec(path)
     if (order) return <OrderStatus orderId={Number(order[1])} />
 

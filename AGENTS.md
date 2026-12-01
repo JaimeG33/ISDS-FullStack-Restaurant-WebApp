@@ -1,5 +1,7 @@
 # Current catalog milestone authorization
 
+Step 3 update (November 30, 2026): the user superseded the earlier provider test-mode decision. This class project uses fake-card simulation only, with no provider or actual charges. Keep 9% demo tax and 1.25 preparation multiplier. See `docs/step3-simulated-checkout-progress.md` for the verified schema and activation boundary.
+
 The user approved completion of the catalog-first plan on November 29, 2026. Implement and test catalog/customization/cart, deploy the existing Lambda/API route and isolated database-implementation Amplify branch, and maintain docs/catalog-integration-progress.md. Preserve main. No schema/seed changes or paid upgrades. Customer accounts/private history are required for the later initial release; payment provider test mode and inventory consumption after confirmed payment are decided. This supersedes the older connection-only implementation boundary below.
 
 # BurgerLab AWS setup boundaries
