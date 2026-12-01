@@ -61,3 +61,13 @@ Owner approved 100 units per active ingredient and count-based fries and soda re
 ## Staged backend deployment
 
 Verified the kitchen secret and column grants over TLS. Deployed the checkout Lambda package with the kitchen secret permission and registered the three JWT-protected routes. The health route returned 200 and anonymous staff and account receipt requests returned 401. Created the dedicated synthetic Cognito cook and mapped employee 900001. A direct Lambda invocation with the test employee subject returned an authorized empty queue. This smoke check exercised the Lambda and database, while end-to-end Cognito JWT sign-in remains part of live acceptance. Removed the temporary upload object and bucket. Stock enforcement remains disabled pending purchase acceptance.
+
+## Live acceptance
+
+Enabled stock enforcement and the isolated live kitchen UI. Amplify job 16 succeeded. The authenticated routes initially returned HTTP 500 because the checkout Lambda policy only permitted the previous routes. Added route-specific invocation permissions and verified the owning account receipt returns 200, a foreign receipt returns 404, and an authenticated customer without an employee mapping receives 403 from the kitchen API.
+
+Approved test orders #5 (guest) and #6 (signed in) each cost $7.07. Guest decline returned 402 without a sale, retry returned order #5, the correct receipt token returned 200, and the wrong token returned 404. Order #6 appeared in its signed-in customer's history. Read-only reconciliation found six total orders, two test payments, and exactly seven consumption movements per test order. Each burger reduced buns, patties, cheese, lettuce and sauce by one, pickles by three, and onions by two. The resulting balances matched the ledger for all 17 ingredients.
+
+Two independent authenticated cook sessions observed the shared queue. Order #6 stayed Received after its saved estimate expired, then the customer receipt observed Preparing, Ready and Picked up after staff actions. Retried Ready and verified one recorded Ready event. Both test orders finished Picked up and left the active queue. Final database reconciliation found three transitions per order, 14 consumption movements and zero balance-to-ledger mismatches.
+
+The hosted branch returned 200 and served the live kitchen bundle. Interactive two-browser acceptance was not completed. Tests used independent Cognito sessions against the deployed API. The live stock contention exercise remains pending an approved setup. The two test sales remain in history.
