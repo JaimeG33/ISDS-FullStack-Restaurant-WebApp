@@ -192,14 +192,14 @@ function SimulatedCheckout() {
   const submit = (event: FormEvent) => {
     event.preventDefault()
     setError('')
-    if (!quote || blocked || paying) return
+    if (!quote || blocked || paying || auth.loading) return
     const card = digits(cardNumber)
     const simulation = card === '0000000000000001' ? 'SIM-APPROVE' : card === '0000000000000002' ? 'SIM-DECLINE' : null
     if (!firstName.trim() || !lastName.trim() || digits(phone).length !== 10 || !/^\d{5}$/.test(zip) || !cardName.trim() || !/^\d{2}\/\d{2}$/.test(expiry) || !/^\d{3,4}$/.test(securityCode) || !simulation) {
       setError('Complete all fields using one of the two fake card numbers shown below.')
       return
     }
-    if (mode === 'signin' && !auth.user) { setError('Sign in before placing an account order, or continue as guest.'); return }
+    if (!auth.user && mode === 'signin') { setError('Sign in before placing an account order, or continue as guest.'); return }
     setPaying(true)
     void (async () => {
       const storageKey = 'burgerlab-step3-pending-checkout'
@@ -212,7 +212,7 @@ function SimulatedCheckout() {
       }
       const body = { requestId: pending.requestId, guestAccessToken: pending.guestAccessToken, contact: { firstName, lastName, phone }, cart: checkoutCart(cart), simulation, acceptedTotal: quote.total }
       try {
-        const response = mode === 'signin' ? { status: 200, data: await auth.accountRequest<Record<string, unknown>>('/api/account/checkout', { method: 'POST', body: JSON.stringify(body) }) } : await submitGuestCheckout(body)
+        const response = auth.user ? { status: 200, data: await auth.accountRequest<Record<string, unknown>>('/api/account/checkout', { method: 'POST', body: JSON.stringify(body) }) } : await submitGuestCheckout(body)
         if (response.status === 409 && response.data.code === 'QUOTE_CHANGED' && response.data.quote) { setQuote(response.data.quote as ServerQuote); setError('The order total changed. Review it before trying again.'); return }
         if (response.status !== 200) { setError(typeof response.data.message === 'string' ? response.data.message : 'Checkout could not be completed.'); return }
         const orderId = response.data.orderId
@@ -232,11 +232,13 @@ function SimulatedCheckout() {
     <form className="section two-col two-col--checkout" onSubmit={submit} noValidate>
       <div className="two-col__main stack-22">
         <h1 className="display page-title">Checkout</h1>
-        <div className="segmented" role="group" aria-label="Guest or signed-in order">
-          <button type="button" aria-pressed={mode === 'guest'} onClick={() => setMode('guest')}>Continue as guest</button>
-          <button type="button" aria-pressed={mode === 'signin'} onClick={() => setMode('signin')}>Use my account</button>
-        </div>
-        {mode === 'signin' && !auth.user && <p className="info-box">Sign in on <a className="link" href="#/account">your account page</a>, then return to checkout.</p>}
+        {auth.loading ? <p className="info-box">Checking your sign-in…</p> : auth.user ? <p className="info-box">This order will be saved to your account.</p> : <>
+          <div className="segmented" role="group" aria-label="Guest or signed-in order">
+            <button type="button" aria-pressed={mode === 'guest'} onClick={() => setMode('guest')}>Continue as guest</button>
+            <button type="button" aria-pressed={mode === 'signin'} onClick={() => setMode('signin')}>Sign in</button>
+          </div>
+          {mode === 'signin' && <p className="info-box">Sign in on <a className="link" href="#/account">your account page</a>, then return to checkout.</p>}
+        </>}
         <fieldset className="stack-12"><legend className="eyebrow">Pickup contact</legend>
           <div className="row-14"><Field label="First name" autoComplete="given-name" maxLength={100} value={firstName} onChange={e => setFirstName(e.target.value)} /><Field label="Last name" autoComplete="family-name" maxLength={100} value={lastName} onChange={e => setLastName(e.target.value)} /></div>
           <Field label="Phone number" type="tel" autoComplete="tel" value={phone} onChange={e => setPhone(formatPhone(e.target.value))} placeholder="(555) 214-7788" />
@@ -260,7 +262,7 @@ function SimulatedCheckout() {
         <div className="sum-row sum-row--total"><span>Total</span><span>{quote ? money(Number(quote.total)) : 'Checking…'}</span></div>
         {quoteError && <p role="alert" className="field__error">{quoteError}</p>}
         {error && <p role="alert" className="field__error">{error}</p>}
-        <Button type="submit" block disabled={!quote || blocked || paying || mode === 'signin' && !auth.user}>{paying ? 'Placing order…' : `Place simulated order${quote ? ` · ${money(Number(quote.total))}` : ''}`}</Button>
+        <Button type="submit" block disabled={!quote || blocked || paying || auth.loading || mode === 'signin' && !auth.user}>{paying ? 'Placing order…' : `Place simulated order${quote ? ` · ${money(Number(quote.total))}` : ''}`}</Button>
         <p className="demo-note">Class demo: no real charge. Approved simulated orders are saved in the database.</p>
       </aside>
     </form><SiteFooter />

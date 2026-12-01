@@ -4,6 +4,12 @@ Updated November 30, 2026. This records the current implementation boundary and 
 
 Status: database migration, limited writer, Lambda/API, and isolated frontend rollout are live. Synthetic guest checkout acceptance passed. Signed-in checkout and interactive full-cart browser testing remain to be checked with a test customer session.
 
+## Follow-up: account checkout and remembered sign-in
+
+- The earlier checkout UI defaulted to guest even with an active Cognito session. The revised UI waits for session hydration, hides the guest choice when signed in, and submits through the JWT-protected account checkout endpoint. Signed-out visitors can still choose guest checkout or navigate to sign-in.
+- The app previously put Cognito tokens in tab-scoped `sessionStorage`, which caused sign-in to disappear when that tab/browser session ended. It now uses Amplify's persistent browser storage. Cognito still issues and refreshes the tokens; the app does not implement its own password database or token issuer. The existing public client has a seven-day refresh-token lifetime. Signing out, clearing site data, private browsing, or token expiry will still require sign-in.
+- This is a deliberate school-project convenience tradeoff: browser storage can be read by scripts running on the site, so a future production payment app would need a stronger session design and XSS controls. Existing tab-only sessions may require one sign-in after this storage change.
+
 ## Decisions and verified facts
 
 - The class project uses only two fake card numbers in the browser: `0000 0000 0000 0001` approves and `0000 0000 0000 0002` declines. The browser sends only `SIM-APPROVE` or `SIM-DECLINE`; no card number, expiration, security code, or card name is sent or stored. There is no payment provider and no real charge.

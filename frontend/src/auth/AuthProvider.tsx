@@ -1,4 +1,4 @@
-import { Amplify } from '@aws-amplify/core'
+import { Amplify, defaultStorage } from '@aws-amplify/core'
 import {
   confirmResetPassword,
   confirmSignIn,
@@ -24,13 +24,8 @@ if (configured) {
   const authConfig = { Cognito: { userPoolId: userPoolId!, userPoolClientId: userPoolClientId! } }
   Amplify.configure({ Auth: authConfig }, { Auth: { tokenProvider: cognitoUserPoolsTokenProvider } })
   cognitoUserPoolsTokenProvider.setAuthConfig(authConfig)
-  // Keep browser sessions scoped to the current tab instead of persisting refresh tokens in localStorage.
-  cognitoUserPoolsTokenProvider.setKeyValueStorage({
-    setItem: async (key, value) => { window.sessionStorage.setItem(key, value) },
-    getItem: async key => window.sessionStorage.getItem(key),
-    removeItem: async key => { window.sessionStorage.removeItem(key) },
-    clear: async () => { window.sessionStorage.clear() },
-  })
+  // Persist the Cognito session across tabs and browser restarts on this device.
+  cognitoUserPoolsTokenProvider.setKeyValueStorage(defaultStorage)
 }
 
 export interface AuthUser {
