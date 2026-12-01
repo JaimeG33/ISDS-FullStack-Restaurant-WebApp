@@ -1,3 +1,4 @@
+import { demoStaffRole, setDemoStaffRole } from './demo-staff-role.js'
 import { managerRequest } from './manager.js'
 import { kitchenRequest } from './kitchen.js'
 import type { PoolConnection } from 'mysql2/promise'
@@ -31,12 +32,27 @@ export function createCheckoutApi(
     const quoteRoute = request.path === '/api/checkout/quote' && request.method === 'POST'
     const guestSubmit = request.path === '/api/checkout' && request.method === 'POST'
     const accountSubmit = request.path === '/api/account/checkout' && request.method === 'POST'
+    const roleRoute = request.path === '/api/account/staff-role' && process.env.ENABLE_DEMO_STAFF_ENROLLMENT === 'true'
     const managerRoute = request.path.startsWith('/api/manager/')
     const staffRoute = request.path.startsWith('/api/staff/') && getKitchenConnection
-    if (!managerRoute && !staffRoute && !activeAccountOrders && !quoteRoute && !guestSubmit && !accountSubmit && !privateReceipt) return reply(404, { message: 'Route not found.' })
+    if (!roleRoute && !managerRoute && !staffRoute && !activeAccountOrders && !quoteRoute && !guestSubmit && !accountSubmit && !privateReceipt) return reply(404, { message: 'Route not found.' })
     if ((accountSubmit || accountReceipt || activeAccountOrders) && (typeof request.claims?.sub !== 'string' || !request.claims.sub)) return reply(401, { message: 'Sign in is required.' })
     let connection: PoolConnection | undefined
     try {
+      if (roleRoute) {
+        const subject = request.claims?.sub
+        if (typeof subject !== 'string' || !subject) return reply(401, { message: 'Sign in is required.' })
+        if (request.method === 'GET') {
+          connection = await getConnection()
+          return reply(200, { role: await demoStaffRole(connection, subject) })
+        }
+        if (request.method !== 'POST') return reply(405, { message: 'Method not allowed.' })
+        let role: unknown
+        try { role = JSON.parse(request.body ?? '')?.role } catch { /* Invalid role request. */ }
+        if (role !== 'Cook' && role !== 'Manager') return reply(400, { message: 'Choose Cook or Manager.' })
+        connection = await getConnection()
+        return reply(200, { role: await setDemoStaffRole(connection, subject, role) })
+      }
       if (managerRoute) {
         const subject = request.claims?.sub
         if (typeof subject !== 'string' || !subject) return reply(401, { message: 'Sign in is required.' })

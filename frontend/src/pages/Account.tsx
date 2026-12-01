@@ -174,6 +174,7 @@ export function Account() {
                 </article>
               ))}
             </section>}
+            {import.meta.env.VITE_ENABLE_DEMO_STAFF_ENROLLMENT === 'true' && <DemoStaffAccess key={auth.user.userId} />}
           </div>
         ) : (
           <form className="stack-14" onSubmit={submitAuth}>
@@ -201,4 +202,44 @@ export function Account() {
       <SiteFooter />
     </div>
   )
+}
+
+type DemoRole = 'Customer only' | 'Cook' | 'Manager'
+
+function DemoStaffAccess() {
+  const { accountRequest } = useAuth()
+  const [role, setRole] = useState<DemoRole>()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    const controller = new AbortController()
+    void accountRequest<{ role: DemoRole }>('/api/account/staff-role', { signal: controller.signal })
+      .then(result => { if (!controller.signal.aborted) setRole(result.role) })
+      .catch(reason => { if (!controller.signal.aborted) setError(reason.message) })
+    return () => controller.abort()
+  }, [accountRequest])
+  async function choose(next: 'Cook' | 'Manager') {
+    setBusy(true)
+    setError('')
+    try {
+      const result = await accountRequest<{ role: DemoRole }>('/api/account/staff-role', {
+        method: 'POST', body: JSON.stringify({ role: next }),
+      })
+      setRole(result.role)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not update staff access.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <section className="stack-12">
+    <h2 className="h-20">Demo staff access</h2>
+    <p role="status">{role ? `Current role: ${role}` : error ? 'Current role unavailable' : 'Checking your role…'}</p>
+    <div className="row-8">
+      <Button type="button" variant="secondary" disabled={busy || role === 'Cook'} onClick={() => void choose('Cook')}>Become Cook</Button>
+      <Button type="button" disabled={busy || role === 'Manager'} onClick={() => void choose('Manager')}>Become Manager</Button>
+    </div>
+    {error && <p role="alert">{error}</p>}
+    {role && role !== 'Customer only' && <a href="#/staff/orders">Open kitchen</a>}
+  </section>
 }
