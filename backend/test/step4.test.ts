@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import type { PoolConnection } from 'mysql2/promise'
+import { consumeStock } from '../src/checkout-stock.js'
+import { kitchenRequest } from '../src/kitchen.js'
+
+test('stock updates aggregate ingredient demand and write per-line movements', async () => {
+  const calls: unknown[][] = []
+  const connection = { execute: async (_: string, args: unknown[]) => {
+    calls.push(args)
+    return [{ affectedRows: 1 }]
+  } } as unknown as PoolConnection
+  let id = 0
+  assert.equal(await consumeStock(connection, [
+    { itemId: 10, ingredients: [{ ingredientId: 3, mills: 1250 }] },
+    { itemId: 11, ingredients: [{ ingredientId: 3, mills: 500 }, { ingredientId: 1, mills: 2000 }] },
+  ], async () => ++id), null)
+  assert.deepEqual(calls, [
+    ['2.000', 1, '2.000'], ['1.750', 3, '1.750'],
+    [1, 3, 10, '-1.250'], [2, 3, 11, '-0.500'], [3, 1, 11, '-2.000'],
+  ])
+})
+
+test('repeating a confirmed staff action performs no writes', async () => {
+  let calls = 0
+  let rolledBack = false
+  const connection = {
+    execute: async () => {
+      calls++
+      return calls === 1 ? [[{ EmployeeID: 2, role: 'Cook' }]] : [[{ Stat: 'Ready' }]]
+    },
+    beginTransaction: async () => {},
+    rollback: async () => { rolledBack = true },
+  } as unknown as PoolConnection
+  const response = await kitchenRequest(connection, 'employee-subject', 'POST', '/api/staff/orders/3/transition',
+    JSON.stringify({ expected: 'Preparing', next: 'Ready' }))
+  assert.deepEqual(response, [200, { status: 'Ready' }])
+  assert.equal(calls, 2)
+  assert.equal(rolledBack, true)
+})

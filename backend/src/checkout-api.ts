@@ -1,3 +1,4 @@
+import { kitchenRequest } from './kitchen.js'
 import type { PoolConnection } from 'mysql2/promise'
 import { CheckoutValidationError, quoteCheckout, validateCheckoutInput } from './checkout-quote.js'
 import { CheckoutConflictError, CheckoutDeclinedError, CheckoutNotFoundError, CheckoutProfileRequiredError, getGuestReceipt, recoverCheckout, submitSimulatedCheckout, validateCheckoutSubmission } from './checkout-service.js'
@@ -12,6 +13,7 @@ export function createCheckoutApi(
   readCatalog: () => Promise<Record<string, unknown>>,
   getConnection: () => Promise<PoolConnection>,
   logError: (details: Record<string, string>) => void = details => console.error(JSON.stringify(details)),
+  getKitchenConnection?: () => Promise<PoolConnection>,
 ) {
   return async (request: Request) => {
     const headers: Record<string, string> = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', vary: 'Origin' }
@@ -20,16 +22,26 @@ export function createCheckoutApi(
     const reply = (statusCode: number, body: unknown) => ({ statusCode, headers, body: JSON.stringify(body) })
     if (request.origin && !allowed.includes(request.origin)) return reply(403, { message: 'Origin is not allowed.' })
     const receiptMatch = /^\/api\/orders\/(\d+)$/.exec(request.path)
+    const accountReceipt = /^\/api\/account\/orders\/(\d+)$/.exec(request.path)
+    const privateReceipt = request.method === 'GET' && (receiptMatch || accountReceipt)
     const quoteRoute = request.path === '/api/checkout/quote' && request.method === 'POST'
     const guestSubmit = request.path === '/api/checkout' && request.method === 'POST'
     const accountSubmit = request.path === '/api/account/checkout' && request.method === 'POST'
-    if (!quoteRoute && !guestSubmit && !accountSubmit && !(receiptMatch && request.method === 'GET')) return reply(404, { message: 'Route not found.' })
-    if (accountSubmit && (typeof request.claims?.sub !== 'string' || !request.claims.sub)) return reply(401, { message: 'Sign in is required.' })
+    const staffRoute = request.path.startsWith('/api/staff/') && getKitchenConnection
+    if (!staffRoute && !quoteRoute && !guestSubmit && !accountSubmit && !privateReceipt) return reply(404, { message: 'Route not found.' })
+    if ((accountSubmit || accountReceipt) && (typeof request.claims?.sub !== 'string' || !request.claims.sub)) return reply(401, { message: 'Sign in is required.' })
     let connection: PoolConnection | undefined
     try {
-      if (receiptMatch) {
+      if (staffRoute) {
+        const subject = request.claims?.sub
+        if (typeof subject !== 'string' || !subject) return reply(401, { message: 'Sign in is required.' })
+        connection = await staffRoute()
+        const [status, result] = await kitchenRequest(connection, subject, request.method, request.path, request.body)
+        return reply(status, result)
+      }
+      if (privateReceipt) {
         connection = await getConnection()
-        return reply(200, await getGuestReceipt(connection, Number(receiptMatch[1]), request.accessToken ?? ''))
+        return reply(200, await getGuestReceipt(connection, Number(privateReceipt[1]), request.accessToken ?? '', accountReceipt ? request.claims!.sub as string : undefined))
       }
       if (!request.body || request.body.length > 100_000) return reply(400, { message: 'Checkout request is invalid.' })
       let value: unknown

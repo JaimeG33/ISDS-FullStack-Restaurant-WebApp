@@ -1,9 +1,9 @@
 import type { APIGatewayProxyHandlerV2 } from 'aws-lambda'
 import { createCheckoutApi } from './checkout-api.js'
-import { getCheckoutConnection } from './checkout-database.js'
+import { getCheckoutConnection, getKitchenConnection } from './checkout-database.js'
 import { readFullCatalog } from './database.js'
 
-const api = createCheckoutApi(readFullCatalog, getCheckoutConnection)
+const api = createCheckoutApi(readFullCatalog, getCheckoutConnection, undefined, getKitchenConnection)
 export const handler: APIGatewayProxyHandlerV2 = async (event, context) => {
   context.callbackWaitsForEmptyEventLoop = false
   return api({

@@ -13,6 +13,7 @@ export interface QuotedModification {
 export interface QuotedLine {
   menuItemId: number; variantId: number; quantity: number; name: string; variantName: string
   basePrice: string; unitFinalPrice: string; totalItemPrice: string; basePrepSeconds: number
+  inventoryUsage?: Array<{ ingredientId: number; mills: number }>
   modifications: QuotedModification[]
 }
 export interface CheckoutQuote { catalogVersion: string; lines: QuotedLine[]; subtotal: string; tax: string; total: string; basePrepSeconds: number; busynessMultiplier: '1.250'; estimatedPrepSeconds: number }
@@ -97,11 +98,23 @@ export function quoteCheckout(catalog: Record<string, unknown>, input: CheckoutI
       unitPrice += priceAdjustment
       return { ingredientId: delta.ingredientId, name: text(ingredient.name), quantityDelta: delta.quantityDelta, priceAdjustment: decimal(priceAdjustment) }
     })
+    const usage = new Map<number, bigint>()
+    for (const recipe of recipes.filter(row => row.variantId === line.variantId)) {
+      if (!positiveId(recipe.ingredientId)) throw new CheckoutValidationError('A recipe ingredient is invalid.')
+      usage.set(recipe.ingredientId, (usage.get(recipe.ingredientId) ?? 0n) + mills(recipe.quantityRequired))
+    }
+    for (const mod of modifications) {
+      usage.set(mod.ingredientId, (usage.get(mod.ingredientId) ?? 0n) + mills(mod.quantityDelta, true))
+    }
+    const inventoryUsage = [...usage].flatMap(([ingredientId, quantity]) => {
+      if (quantity < 0n) throw new CheckoutValidationError('A recipe quantity is invalid.')
+      return quantity === 0n ? [] : [{ ingredientId, mills: Number(quantity * BigInt(line.quantity)) }]
+    })
     if (unitPrice < 0n || unitPrice > 99999999n) throw new CheckoutValidationError('An item price is invalid.')
     const totalItemPrice = unitPrice * BigInt(line.quantity)
     subtotal += totalItemPrice
     basePrepSeconds += Math.round(prep * line.quantity)
-    return { menuItemId: line.menuItemId, variantId: line.variantId, quantity: line.quantity, name: text(product.name), variantName: text(variant.name), basePrice: decimal(basePrice), unitFinalPrice: decimal(unitPrice), totalItemPrice: decimal(totalItemPrice), basePrepSeconds: Math.round(prep), modifications }
+    return { menuItemId: line.menuItemId, variantId: line.variantId, quantity: line.quantity, name: text(product.name), variantName: text(variant.name), basePrice: decimal(basePrice), unitFinalPrice: decimal(unitPrice), totalItemPrice: decimal(totalItemPrice), basePrepSeconds: Math.round(prep), modifications, inventoryUsage }
   })
   if (subtotal > 999999999n) throw new CheckoutValidationError('The order total is too large.')
   const tax = (subtotal * 9n + 50n) / 100n

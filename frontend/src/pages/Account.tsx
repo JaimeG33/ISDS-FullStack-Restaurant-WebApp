@@ -1,3 +1,4 @@
+import { liveKitchen } from './staff/ActiveOrders'
 import { useEffect, useState, type FormEvent } from 'react'
 import { AccountApiError } from '../auth/AccountApiError'
 import { type AccountOrder, type AccountProfile, useAuth } from '../auth/AuthProvider'
@@ -163,7 +164,7 @@ export function Account() {
               <div className="row-between"><h2 className="h-20">Order history</h2><button className="text-btn" type="button" onClick={() => void loadAccount()}>Refresh</button></div>
               {!orders.length ? <p className="muted small">No orders are linked to this account yet. Guest orders are not linked automatically.</p> : orders.map(order => (
                 <article className="card account-order" key={order.orderId}>
-                  <div className="row-between"><strong>Order #{order.orderId}</strong><span className="pill pill--blue">{order.status}</span></div>
+                  <div className="row-between"><strong>{liveKitchen ? <a href={`#/order/${order.orderId}`}>Order #{order.orderId}</a> : `Order #${order.orderId}`}</strong><span className="pill pill--blue">{order.status}</span></div>
                   <p className="muted small">{order.orderDate.replace('T', ' ')} · Total {money(order.total)}</p>
                   <ul className="account-order__items">{order.items.map(item => <li key={item.orderItemId}>
                     <span><strong>{item.quantity} × {item.name}</strong> · {item.variant}</span>

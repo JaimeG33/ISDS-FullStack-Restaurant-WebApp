@@ -1,3 +1,4 @@
+import { useAuth } from '../auth/AuthProvider'
 import type { ReactNode } from 'react'
 import { navigate } from '../lib/router'
 import { useStore } from '../state/store'
@@ -14,9 +15,10 @@ const links: { id: StaffSection; label: string; managerOnly: boolean }[] = [
 ]
 
 /** Navy sidebar + main area shared by E2–E7. Cooks only see the order queue. */
-export function StaffLayout({ active, children }: { active: StaffSection; children: ReactNode }) {
+export function StaffLayout({ active, children, identity, operational = false }: { active: StaffSection; children: ReactNode; identity?: { name: string; role: string }; operational?: boolean }) {
   const { staff, signOut } = useStore()
-  const isManager = staff?.role === 'Manager'
+  const auth = useAuth()
+  const isManager = !operational && staff?.role === 'Manager'
   const allowed = links.find((l) => l.id === active)!
   const blocked = allowed.managerOnly && !isManager
 
@@ -37,14 +39,15 @@ export function StaffLayout({ active, children }: { active: StaffSection; childr
         </nav>
         <span className="staff__spacer" />
         <div className="staff__user">
-          <strong>{staff?.name}</strong>
+          <strong>{operational ? identity?.name : staff?.name}</strong>
           <span>
-            {staff?.role} · {staff?.shift}
+            {operational ? identity?.role : staff?.role}
           </span>
           <button
             type="button"
             onClick={() => {
-              signOut()
+              if (operational) void auth.signOut()
+              else signOut()
               navigate('/staff')
             }}
           >

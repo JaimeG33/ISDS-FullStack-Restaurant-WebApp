@@ -7,7 +7,8 @@ import { Home } from './pages/Home'
 import { Menu } from './pages/Menu'
 import { OrderStatus } from './pages/OrderStatus'
 import { Account } from './pages/Account'
-import { ActiveOrders } from './pages/staff/ActiveOrders'
+import { useAuth } from "./auth/AuthProvider"
+import { ActiveOrders, liveKitchen } from './pages/staff/ActiveOrders'
 import { Inventory } from './pages/staff/Inventory'
 import { MenuManagement } from './pages/staff/MenuManagement'
 import { PastSales } from './pages/staff/PastSales'
@@ -24,11 +25,14 @@ import { useStore } from './state/store'
 function App() {
   const path = useRoute()
   const { staff } = useStore()
+  const auth = useAuth()
+  const staffAllowed = liveKitchen ? Boolean(auth.user) : Boolean(staff)
+  const staffLoading = liveKitchen && auth.loading
   const isStaffArea = path.startsWith('/staff/')
 
   useEffect(() => {
-    if (isStaffArea && !staff) navigate('/staff')
-  }, [isStaffArea, staff])
+    if (isStaffArea && !staffAllowed && !staffLoading) navigate('/staff')
+  }, [isStaffArea, staffAllowed, staffLoading])
 
   const screen = (() => {
     if (path === '/menu') return <Menu />
@@ -42,7 +46,9 @@ function App() {
     if (order) return <OrderStatus orderId={Number(order[1])} />
 
     if (path === '/staff') return <SignIn />
-    if (isStaffArea && !staff) return null
+    if (isStaffArea && !staffAllowed && !staffLoading) return null
+    if (isStaffArea && staffLoading) return null
+    if (liveKitchen && isStaffArea && !path.startsWith('/staff/orders')) return <a href="#/staff/orders">Back to active orders</a>
     const ticket = /^\/staff\/orders(?:\/(\d+))?$/.exec(path)
     if (ticket) return <ActiveOrders openId={ticket[1] ? Number(ticket[1]) : undefined} />
     if (path === '/staff/sales') return <PastSales />

@@ -1,5 +1,8 @@
+import { useAuth } from '../auth/AuthProvider'
+import { usePolling } from '../lib/usePolling'
+import { liveKitchen } from './staff/ActiveOrders'
 import { lineItem } from '../lib/order'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { getGuestReceipt, type GuestReceipt } from '../lib/checkout-api'
 import { NavBar, SiteFooter } from '../components/NavBar'
 import { Button, Chip, Field, Pill } from '../components/ui'
@@ -12,7 +15,8 @@ type StageState = 'done' | 'current' | 'todo'
 
 /** C6 · Order confirmed + live status — UC 2.2 step 8, UC 2.3, UC 2.4. */
 export function OrderStatus({ orderId, accessToken }: { orderId?: number; accessToken?: string }) {
-  if (orderId && accessToken) return <PersistedOrderStatus orderId={orderId} accessToken={accessToken} />
+  if (orderId && (accessToken || liveKitchen)) return <PersistedOrderStatus orderId={orderId} accessToken={accessToken} />
+  if (liveKitchen) return <div className="page"><NavBar active="status" /><main className="section narrow"><h1>Track your order</h1><p>Open the private link from your checkout confirmation or find the order in your account.</p><a href="#/account">Order history</a></main><SiteFooter /></div>
   return <DemoOrderStatus orderId={orderId} />
 }
 
@@ -23,20 +27,22 @@ function DemoOrderStatus({ orderId }: { orderId?: number }) {
   return <StatusView id={order.id} />
 }
 
-function PersistedOrderStatus({ orderId, accessToken }: { orderId: number; accessToken: string }) {
-  const [receipt, setReceipt] = useState<GuestReceipt | null>(null)
-  const [error, setError] = useState('')
-  useEffect(() => {
-    let active = true
-    void getGuestReceipt(orderId, accessToken).then(value => { if (active) { setReceipt(value); setError('') } }).catch(() => { if (active) setError('This private receipt is unavailable. Check the link and try again.') })
-    return () => { active = false }
-  }, [orderId, accessToken])
+function PersistedOrderStatus({ orderId, accessToken }: { orderId: number; accessToken?: string }) {
+  const auth = useAuth()
+  const now = useNow()
+  const { value: receipt, error } = usePolling(
+    () => accessToken ? getGuestReceipt(orderId, accessToken) : auth.accountRequest<GuestReceipt>(`/api/account/orders/${orderId}`),
+    value => value.status === 'Picked up',
+    `${orderId}/${accessToken ?? auth.user?.userId ?? ''}`,
+  )
+  const pickup = receipt?.estimatedReadyAt ? new Date(receipt.estimatedReadyAt + 'Z').getTime() : null
+  const pending = receipt?.status === 'Received' || receipt?.status === 'Preparing'
   return <div className="page"><NavBar active="status" /><main className="section narrow stack-20">
     {error && <div className="card empty" role="alert"><p>{error}</p><a href="#/menu" className="link">Back to menu</a></div>}
     {!error && !receipt && <p role="status">Loading your receipt…</p>}
     {receipt && <>
       <div className="stack-10"><Pill tone="blue">Simulated payment approved</Pill><h1 className="display page-title">Thanks, {receipt.firstName}! Order #{receipt.orderId} is in.</h1><p className="muted">Keep this private link to view your receipt and status. No real card was charged.</p></div>
-      <div className="card receipt"><div className="row-between"><h2 className="h-20">Order status</h2><span className="pill pill--blue">{receipt.status}</span></div><p className="muted small">Estimated pickup: {receipt.estimatedReadyAt ? new Date(`${receipt.estimatedReadyAt}Z`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : 'To be confirmed'}</p></div>
+      <div className="card receipt"><div className="row-between"><h2 className="h-20">Order status</h2><span className="pill pill--blue">{receipt.status === 'Ready' ? 'Ready for pickup' : receipt.status}</span></div><p className="muted small">Estimated pickup: {receipt.estimatedReadyAt ? new Date(`${receipt.estimatedReadyAt}Z`).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : 'To be confirmed'}</p>{pending && pickup !== null && <p>{pickup > now ? mmss(Math.ceil((pickup - now) / 1000)) + ' estimated remaining' : 'Waiting for kitchen confirmation'}</p>}</div>
       <ul className="card lines">{receipt.items.map(item => <li className="cart-line cart-line--compact" key={item.orderItemId}><div className="cart-line__info"><strong>{item.quantity}× {item.name} · {item.variant}</strong><span className="muted small">{money(Number(item.unitFinalPrice))} each</span>{item.customizations.length > 0 && <span className="muted small">{item.customizations.map(mod => `${mod.quantityDelta.startsWith('-') ? 'No ' : 'Extra '}${mod.name}`).join(', ')}</span>}</div><strong className="cart-line__price">{money(Number(item.totalItemPrice))}</strong></li>)}</ul>
       <div className="card receipt"><p className="eyebrow">Receipt</p><div className="sum-row"><span>Subtotal</span><span>{money(Number(receipt.subtotal))}</span></div><div className="sum-row"><span>Tax</span><span>{money(Number(receipt.tax))}</span></div><div className="sum-row sum-row--total"><span>Simulated paid</span><span>{money(Number(receipt.total))}</span></div></div>
     </>}

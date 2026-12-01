@@ -2,6 +2,8 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import type { PoolConnection, RowDataPacket } from 'mysql2/promise'
 import type { CheckoutInput, CheckoutQuote } from './checkout-quote.js'
 
+import { consumeStock } from './checkout-stock.js'
+
 export class CheckoutConflictError extends Error {}
 export class CheckoutProfileRequiredError extends Error {}
 export class CheckoutNotFoundError extends Error {}
@@ -44,7 +46,7 @@ export async function recoverCheckout(connection: PoolConnection, input: Checkou
   const previous = await existingOrder(connection, input.requestId)
   return previous ? existingResponse(previous, input) : null
 }
-async function allocateId(connection: PoolConnection, kind: 'CUSTOMER_ORDER' | 'ORDER_ITEM_LIST' | 'CUSTOMIZATION_INDEX' | 'PAYMENT'): Promise<number> {
+async function allocateId(connection: PoolConnection, kind: 'CUSTOMER_ORDER' | 'ORDER_ITEM_LIST' | 'CUSTOMIZATION_INDEX' | 'PAYMENT' | 'INVENTORY_MOVEMENT'): Promise<number> {
   const [update] = await connection.execute('UPDATE `CHECKOUT_ID_ALLOCATOR` SET LastID = LAST_INSERT_ID(LastID + 1) WHERE IDKind = ?', [kind])
   if ((update as { affectedRows: number }).affectedRows !== 1) throw new Error(`Missing ID allocator: ${kind}`)
   const [[row]] = await connection.query<Array<RowDataPacket & { NewID: number | string }>>('SELECT LAST_INSERT_ID() AS NewID')
@@ -74,6 +76,7 @@ export async function submitSimulatedCheckout(connection: PoolConnection, input:
        VALUES (?, ?, ?, ?, ?, UTC_TIMESTAMP(), 'Received', ?, ?, ?, ?, 1.250, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? SECOND), ?, ?, ?)`,
       [orderId, customerId, input.contact.firstName, input.contact.lastName, input.contact.phone, quote.subtotal, quote.tax, quote.total, quote.basePrepSeconds, quote.estimatedPrepSeconds, input.requestId, requestHash(input), hash(input.guestAccessToken)],
     )
+    const stockLines = []
     for (const line of quote.lines) {
       const orderItemId = await allocateId(connection, 'ORDER_ITEM_LIST')
       await connection.execute(
@@ -81,6 +84,7 @@ export async function submitSimulatedCheckout(connection: PoolConnection, input:
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [orderItemId, orderId, line.menuItemId, line.variantId, line.quantity, line.name, line.variantName, line.basePrice, line.unitFinalPrice, line.totalItemPrice],
       )
+      stockLines.push({ itemId: orderItemId, ingredients: line.inventoryUsage ?? [] })
       for (const mod of line.modifications) {
         const customId = await allocateId(connection, 'CUSTOMIZATION_INDEX')
         await connection.execute(
@@ -88,6 +92,11 @@ export async function submitSimulatedCheckout(connection: PoolConnection, input:
           [customId, orderItemId, mod.ingredientId, mod.quantityDelta, mod.priceAdjustment, mod.name],
         )
       }
+    }
+    if (process.env.ENABLE_CHECKOUT_STOCK === 'true') {
+      const shortage = await consumeStock(connection, stockLines, () => allocateId(connection, 'INVENTORY_MOVEMENT'))
+      if (shortage) throw new CheckoutConflictError(`${shortage} is out of stock. Review your cart.`)
+      await connection.execute('UPDATE CUSTOMER_ORDER SET KitchenVisible = 1 WHERE OrderID = ?', [orderId])
     }
     const paymentId = await allocateId(connection, 'PAYMENT')
     await connection.execute(
@@ -106,13 +115,21 @@ export async function submitSimulatedCheckout(connection: PoolConnection, input:
   }
 }
 
-export async function getGuestReceipt(connection: PoolConnection, orderId: number, accessToken: string) {
-  if (!Number.isSafeInteger(orderId) || orderId < 1 || !/^[A-Za-z0-9_-]{43}$/.test(accessToken)) throw new CheckoutNotFoundError()
-  const [rows] = await connection.execute<Array<RowDataPacket & { OrderID: number; GuestAccessHash: Buffer; FName: string; LName: string; Stat: string; SubTotal: string; Tax: string; Total: string; OrderDate: string; EstimatedReadyAt: string | null }>>(
-    `SELECT OrderID, GuestAccessHash, FName, LName, Stat, CAST(SubTotal AS CHAR) AS SubTotal, CAST(Tax AS CHAR) AS Tax, CAST(Total AS CHAR) AS Total, DATE_FORMAT(OrderDate, '%Y-%m-%dT%H:%i:%s') AS OrderDate, DATE_FORMAT(EstimatedReadyAt, '%Y-%m-%dT%H:%i:%s') AS EstimatedReadyAt FROM CUSTOMER_ORDER WHERE OrderID = ? LIMIT 1`, [orderId],
+export async function getGuestReceipt(connection: PoolConnection, orderId: number, accessToken: string, subject?: string) {
+  if (!Number.isSafeInteger(orderId) || orderId < 1 || (!subject && !/^[A-Za-z0-9_-]{43}$/.test(accessToken))) throw new CheckoutNotFoundError()
+  const [rows] = await connection.execute<Array<RowDataPacket & { OrderID: number; CustomerID: number | null; GuestAccessHash: Buffer; FName: string; LName: string; Stat: string; SubTotal: string; Tax: string; Total: string; OrderDate: string; EstimatedReadyAt: string | null }>>(
+    `SELECT OrderID, CustomerID, GuestAccessHash, FName, LName, Stat, CAST(SubTotal AS CHAR) AS SubTotal, CAST(Tax AS CHAR) AS Tax, CAST(Total AS CHAR) AS Total, DATE_FORMAT(OrderDate, '%Y-%m-%dT%H:%i:%s') AS OrderDate, DATE_FORMAT(EstimatedReadyAt, '%Y-%m-%dT%H:%i:%s') AS EstimatedReadyAt FROM CUSTOMER_ORDER WHERE OrderID = ? LIMIT 1`, [orderId],
   )
   const order = rows[0]
-  if (!order?.GuestAccessHash || !same(order.GuestAccessHash, hash(accessToken))) throw new CheckoutNotFoundError()
+  if (!order) throw new CheckoutNotFoundError()
+  if (subject) {
+    const [[owner]] = await connection.execute<RowDataPacket[]>(
+      'SELECT CustomerID FROM CUSTOMER WHERE AuthSubjectID = ? AND CustomerID = ?', [subject, order.CustomerID],
+    )
+    if (!owner) throw new CheckoutNotFoundError()
+  } else if (!order.GuestAccessHash || !same(order.GuestAccessHash, hash(accessToken))) {
+    throw new CheckoutNotFoundError()
+  }
   const [items] = await connection.execute<Array<RowDataPacket & { OrderItemID: number; ItemNameAtPurchase: string; VariantNameAtPurchase: string; Quantity: number; UnitFinalPrice: string; TotalItemPrice: string }>>(
     'SELECT OrderItemID, ItemNameAtPurchase, VariantNameAtPurchase, Quantity, CAST(UnitFinalPrice AS CHAR) AS UnitFinalPrice, CAST(TotalItemPrice AS CHAR) AS TotalItemPrice FROM `ORDER_ITEM_LIST` WHERE OrderID = ? ORDER BY OrderItemID', [orderId],
   )

@@ -1,3 +1,5 @@
+import { useAuth } from '../../auth/AuthProvider'
+import { liveKitchen } from './ActiveOrders'
 import { useState, type FormEvent } from 'react'
 import { Button, Field, Logo } from '../../components/ui'
 import { demoStaff } from '../../data/staff'
@@ -5,7 +7,7 @@ import { navigate } from '../../lib/router'
 import { useStore } from '../../state/store'
 
 /** E1 · Staff sign-in — reads EMPLOYEE; role decides which screens show. */
-export function SignIn() {
+function DemoSignIn() {
   const { signIn } = useStore()
   const [id, setId] = useState('')
   const [pin, setPin] = useState('')
@@ -64,4 +66,44 @@ export function SignIn() {
       </form>
     </div>
   )
+}
+
+export function SignIn() {
+  return liveKitchen ? <EmployeeSignIn /> : <DemoSignIn />
+}
+
+function EmployeeSignIn() {
+  const auth = useAuth()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    setPending(true)
+    setError('')
+    try {
+      if (!auth.user) await auth.signIn(email, password)
+      await auth.accountRequest('/api/staff/orders')
+      navigate('/staff/orders')
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Staff sign-in failed.')
+    } finally {
+      setPending(false)
+    }
+  }
+  return <div className="signin">
+    <section className="signin__brand"><Logo eyebrow="STAFF" dark /><h1 className="display signin__title">BurgerLab kitchen</h1></section>
+    <form className="signin__form" onSubmit={event => void submit(event)}>
+      <h2 className="display page-title page-title--30">Staff sign-in</h2>
+      {!auth.user && <>
+        <Field label="Email" type="email" required autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} />
+        <Field label="Password" type="password" required autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} />
+      </>}
+      {error && <p role="alert">{error}</p>}
+      <Button type="submit" block disabled={auth.loading || pending}>{auth.user ? 'Open kitchen' : 'Sign in'}</Button>
+      {auth.user && <button type="button" onClick={() => void auth.signOut()}>Use a different account</button>}
+      <a href="#/" className="text-btn">Back to customer site</a>
+    </form>
+  </div>
 }
