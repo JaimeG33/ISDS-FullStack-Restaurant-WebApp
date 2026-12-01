@@ -19,6 +19,7 @@ export function createApi(
   allowedOrigins: string[],
   logError: (details: Record<string, string>) => void = (details) => console.error(JSON.stringify(details)),
   readFullCatalog?: () => Promise<object>,
+  readCatalogVersion?: () => Promise<string>,
 ) {
   return async (request: ApiRequest): Promise<ApiResponse> => {
     const headers: Record<string, string> = {
@@ -37,7 +38,7 @@ export function createApi(
     if (request.origin && !allowedOrigins.includes(request.origin)) {
       return reply(403, { message: 'Origin is not allowed.' })
     }
-    if (!['/api/health', '/api/catalog/connection-test', '/api/catalog'].includes(request.path)) {
+    if (!['/api/health', '/api/catalog/connection-test', '/api/catalog', '/api/catalog/version'].includes(request.path)) {
       return reply(404, { message: 'Route not found.' })
     }
     if (request.method === 'OPTIONS') return { statusCode: 204, headers, body: '' }
@@ -47,6 +48,10 @@ export function createApi(
     }
     if (request.path === '/api/health') return reply(200, { status: 'ok' })
     try {
+      if (request.path === '/api/catalog/version') {
+        if (!readCatalogVersion) throw new Error('Catalog version reader is not configured')
+        return reply(200, { formatVersion: 1, catalogKey: 'public_catalog', catalogVersion: await readCatalogVersion() })
+      }
       if (request.path === '/api/catalog') {
         if (!readFullCatalog) throw new Error('Catalog reader is not configured')
         return reply(200, { ...await readFullCatalog(), requestId: request.requestId })

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
-import { parseCatalog, type Catalog } from '../data/catalog'
+import type { Catalog } from '../data/catalog'
+import { loadPublicCatalog } from './catalog-cache'
 const Context = createContext<{ data: Catalog | null; loading: boolean; error: boolean; retry: () => void }>({ data: null, loading: true, error: false, retry: () => {} })
 // oxlint-disable-next-line react/only-export-components
 export const useCatalog = () => useContext(Context)
@@ -15,9 +16,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
       try {
         const base = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/$/, '')
         if (!base) throw new Error('Missing API')
-        const response = await fetch(`${base}/api/catalog`, { signal: controller.signal, cache: 'no-store', credentials: 'omit' })
-        if (!response.ok) throw new Error('Unavailable')
-        const data = parseCatalog(await response.json())
+        const data = await loadPublicCatalog(base, controller.signal)
         if (active) setState({ data, loading: false, error: false })
       } catch { if (active) setState({ data: null, loading: false, error: true }) }
       finally { window.clearTimeout(timeout) }

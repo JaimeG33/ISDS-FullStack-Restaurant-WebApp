@@ -100,3 +100,18 @@ test('unknown routes and writes are rejected', async () => {
   assert.equal((await api({ ...request, path: '/api/unknown' })).statusCode, 404)
   assert.equal((await api({ ...request, method: 'POST' })).statusCode, 405)
 })
+
+test('catalog version uses only the lightweight version reader', async () => {
+  const api = createApi(
+    async () => { throw new Error('diagnostics must not run') },
+    [],
+    undefined,
+    async () => { throw new Error('full catalog must not load') },
+    async () => '9007199254740993',
+  )
+  const response = await api({ method: 'GET', path: '/api/catalog/version', requestId: 'test' })
+  assert.equal(response.statusCode, 200)
+  assert.deepEqual(JSON.parse(response.body), {
+    formatVersion: 1, catalogKey: 'public_catalog', catalogVersion: '9007199254740993',
+  })
+})
