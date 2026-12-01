@@ -1,7 +1,7 @@
 import type { CartLine } from './order'
 
 export interface ServerQuote { catalogVersion: string; subtotal: string; tax: string; total: string; estimatedPrepSeconds: number; simulated: true }
-export interface GuestReceipt { orderId: number; firstName: string; lastName: string; status: string; subtotal: string; tax: string; total: string; orderDate: string; estimatedReadyAt: string | null; items: Array<{ orderItemId: number; name: string; variant: string; quantity: number; unitFinalPrice: string; totalItemPrice: string; customizations: Array<{ name: string; quantityDelta: string; priceAdjustment: string }> }>; simulated: true }
+export interface GuestReceipt { orderId: number; firstName: string; lastName: string; status: string; held: boolean; stageDueAt: string | null; subtotal: string; tax: string; total: string; orderDate: string; estimatedReadyAt: string | null; items: Array<{ orderItemId: number; name: string; variant: string; quantity: number; unitFinalPrice: string; totalItemPrice: string; customizations: Array<{ name: string; quantityDelta: string; priceAdjustment: string }> }>; simulated: true }
 const base = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/$/, '')
 export const simulatedCheckoutEnabled = import.meta.env.VITE_ENABLE_SIMULATED_CHECKOUT === 'true'
 
@@ -31,4 +31,15 @@ export async function getGuestReceipt(orderId: number, token: string): Promise<G
   const response = await fetch(`${base}/api/orders/${orderId}`, { headers: { 'x-order-access': token }, cache: 'no-store', credentials: 'omit' })
   if (!response.ok) throw new Error('This receipt is unavailable. Check your private order link.')
   return response.json() as Promise<GuestReceipt>
+}
+
+export async function confirmGuestPickup(orderId: number, token: string) {
+  if (!base) throw new Error('Checkout API is not configured.')
+  const response = await fetch(`${base}/api/orders/${orderId}/pickup`, {
+    method: 'POST', headers: { 'x-order-access': token }, cache: 'no-store', credentials: 'omit',
+  })
+  if (!response.ok) {
+    const result = await response.json().catch(() => null)
+    throw new Error(result?.message ?? 'Could not confirm pickup. Please try again.')
+  }
 }

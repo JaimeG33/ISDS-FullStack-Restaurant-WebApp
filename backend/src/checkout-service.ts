@@ -1,3 +1,4 @@
+import { allocateCheckoutId as allocateId } from './checkout-id.js'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import type { PoolConnection, RowDataPacket } from 'mysql2/promise'
 import type { CheckoutInput, CheckoutQuote } from './checkout-quote.js'
@@ -46,15 +47,6 @@ export async function recoverCheckout(connection: PoolConnection, input: Checkou
   const previous = await existingOrder(connection, input.requestId)
   return previous ? existingResponse(previous, input) : null
 }
-async function allocateId(connection: PoolConnection, kind: 'CUSTOMER_ORDER' | 'ORDER_ITEM_LIST' | 'CUSTOMIZATION_INDEX' | 'PAYMENT' | 'INVENTORY_MOVEMENT'): Promise<number> {
-  const [update] = await connection.execute('UPDATE `CHECKOUT_ID_ALLOCATOR` SET LastID = LAST_INSERT_ID(LastID + 1) WHERE IDKind = ?', [kind])
-  if ((update as { affectedRows: number }).affectedRows !== 1) throw new Error(`Missing ID allocator: ${kind}`)
-  const [[row]] = await connection.query<Array<RowDataPacket & { NewID: number | string }>>('SELECT LAST_INSERT_ID() AS NewID')
-  const allocated = Number(row.NewID)
-  if (!Number.isSafeInteger(allocated) || allocated < 1 || allocated > 4294967295) throw new Error('Invalid allocated ID')
-  return allocated
-}
-
 /** One transaction commits the simulated approved sale and all purchase snapshots. */
 export async function submitSimulatedCheckout(connection: PoolConnection, input: CheckoutSubmission, quote: CheckoutQuote, subject?: string) {
   if (input.simulation === 'SIM-DECLINE') throw new CheckoutDeclinedError('The simulated card was declined. No order was placed.')
@@ -96,7 +88,7 @@ export async function submitSimulatedCheckout(connection: PoolConnection, input:
     if (process.env.ENABLE_CHECKOUT_STOCK === 'true') {
       const shortage = await consumeStock(connection, stockLines, () => allocateId(connection, 'INVENTORY_MOVEMENT'))
       if (shortage) throw new CheckoutConflictError(`${shortage} is out of stock. Review your cart.`)
-      await connection.execute('UPDATE CUSTOMER_ORDER SET KitchenVisible = 1 WHERE OrderID = ?', [orderId])
+      await connection.execute('UPDATE CUSTOMER_ORDER SET KitchenVisible = 1, StageDueAt = TIMESTAMPADD(SECOND, 10, UTC_TIMESTAMP(3)) WHERE OrderID = ?', [orderId])
     }
     const paymentId = await allocateId(connection, 'PAYMENT')
     await connection.execute(
@@ -115,10 +107,10 @@ export async function submitSimulatedCheckout(connection: PoolConnection, input:
   }
 }
 
-export async function getGuestReceipt(connection: PoolConnection, orderId: number, accessToken: string, subject?: string) {
+export async function getGuestReceipt(connection: PoolConnection, orderId: number, accessToken: string, subject?: string, pickUp = false) {
   if (!Number.isSafeInteger(orderId) || orderId < 1 || (!subject && !/^[A-Za-z0-9_-]{43}$/.test(accessToken))) throw new CheckoutNotFoundError()
-  const [rows] = await connection.execute<Array<RowDataPacket & { OrderID: number; CustomerID: number | null; GuestAccessHash: Buffer; FName: string; LName: string; Stat: string; SubTotal: string; Tax: string; Total: string; OrderDate: string; EstimatedReadyAt: string | null }>>(
-    `SELECT OrderID, CustomerID, GuestAccessHash, FName, LName, Stat, CAST(SubTotal AS CHAR) AS SubTotal, CAST(Tax AS CHAR) AS Tax, CAST(Total AS CHAR) AS Total, DATE_FORMAT(OrderDate, '%Y-%m-%dT%H:%i:%s') AS OrderDate, DATE_FORMAT(EstimatedReadyAt, '%Y-%m-%dT%H:%i:%s') AS EstimatedReadyAt FROM CUSTOMER_ORDER WHERE OrderID = ? LIMIT 1`, [orderId],
+  const [rows] = await connection.execute<Array<RowDataPacket & { OrderID: number; CustomerID: number | null; GuestAccessHash: Buffer; FName: string; LName: string; Stat: string; HeldRemainingMs: number | null; StageDueAt: string | null; SubTotal: string; Tax: string; Total: string; OrderDate: string; EstimatedReadyAt: string | null }>>(
+    `SELECT OrderID, CustomerID, GuestAccessHash, FName, LName, Stat, HeldRemainingMs, DATE_FORMAT(StageDueAt, '%Y-%m-%dT%H:%i:%s.%fZ') AS StageDueAt, CAST(SubTotal AS CHAR) AS SubTotal, CAST(Tax AS CHAR) AS Tax, CAST(Total AS CHAR) AS Total, DATE_FORMAT(OrderDate, '%Y-%m-%dT%H:%i:%s') AS OrderDate, DATE_FORMAT(EstimatedReadyAt, '%Y-%m-%dT%H:%i:%s') AS EstimatedReadyAt FROM CUSTOMER_ORDER WHERE OrderID = ? LIMIT 1`, [orderId],
   )
   const order = rows[0]
   if (!order) throw new CheckoutNotFoundError()
@@ -130,11 +122,24 @@ export async function getGuestReceipt(connection: PoolConnection, orderId: numbe
   } else if (!order.GuestAccessHash || !same(order.GuestAccessHash, hash(accessToken))) {
     throw new CheckoutNotFoundError()
   }
+  if (pickUp) {
+    const [result] = await connection.execute(
+      "UPDATE CUSTOMER_ORDER SET Stat = 'Picked up', StageDueAt = NULL WHERE OrderID = ? AND KitchenVisible = 1 AND Stat = 'Ready'",
+      [orderId],
+    )
+    if ((result as { affectedRows: number }).affectedRows !== 1) {
+      const [[current]] = await connection.execute<Array<RowDataPacket & { Stat: string }>>(
+        'SELECT Stat FROM CUSTOMER_ORDER WHERE OrderID = ?', [orderId],
+      )
+      if (current?.Stat !== 'Picked up') throw new CheckoutConflictError('Your order must be Ready before you can confirm pickup.')
+    }
+    return { orderId, status: 'Picked up' }
+  }
   const [items] = await connection.execute<Array<RowDataPacket & { OrderItemID: number; ItemNameAtPurchase: string; VariantNameAtPurchase: string; Quantity: number; UnitFinalPrice: string; TotalItemPrice: string }>>(
     'SELECT OrderItemID, ItemNameAtPurchase, VariantNameAtPurchase, Quantity, CAST(UnitFinalPrice AS CHAR) AS UnitFinalPrice, CAST(TotalItemPrice AS CHAR) AS TotalItemPrice FROM `ORDER_ITEM_LIST` WHERE OrderID = ? ORDER BY OrderItemID', [orderId],
   )
   const [customizations] = await connection.execute<Array<RowDataPacket & { OrderItemID: number; IngredientNameAtPurchase: string; QuantityDelta: string; PriceAdjAtPurchase: string }>>(
     `SELECT ci.OrderItemID, ci.IngredientNameAtPurchase, CAST(ci.QuantityDelta AS CHAR) AS QuantityDelta, CAST(ci.PriceAdjAtPurchase AS CHAR) AS PriceAdjAtPurchase FROM CUSTOMIZATION_INDEX AS ci JOIN ORDER_ITEM_LIST AS oi ON oi.OrderItemID = ci.OrderItemID WHERE oi.OrderID = ? ORDER BY ci.CustomID`, [orderId],
   )
-  return { orderId: order.OrderID, firstName: order.FName, lastName: order.LName, status: order.Stat, subtotal: order.SubTotal, tax: order.Tax, total: order.Total, orderDate: order.OrderDate, estimatedReadyAt: order.EstimatedReadyAt, items: items.map(item => ({ orderItemId: item.OrderItemID, name: item.ItemNameAtPurchase, variant: item.VariantNameAtPurchase, quantity: item.Quantity, unitFinalPrice: item.UnitFinalPrice, totalItemPrice: item.TotalItemPrice, customizations: customizations.filter(mod => mod.OrderItemID === item.OrderItemID).map(mod => ({ name: mod.IngredientNameAtPurchase, quantityDelta: mod.QuantityDelta, priceAdjustment: mod.PriceAdjAtPurchase })) })), simulated: true as const }
+  return { orderId: order.OrderID, firstName: order.FName, lastName: order.LName, status: order.Stat, held: order.HeldRemainingMs !== null, stageDueAt: order.StageDueAt, subtotal: order.SubTotal, tax: order.Tax, total: order.Total, orderDate: order.OrderDate, estimatedReadyAt: order.EstimatedReadyAt, items: items.map(item => ({ orderItemId: item.OrderItemID, name: item.ItemNameAtPurchase, variant: item.VariantNameAtPurchase, quantity: item.Quantity, unitFinalPrice: item.UnitFinalPrice, totalItemPrice: item.TotalItemPrice, customizations: customizations.filter(mod => mod.OrderItemID === item.OrderItemID).map(mod => ({ name: mod.IngredientNameAtPurchase, quantityDelta: mod.QuantityDelta, priceAdjustment: mod.PriceAdjAtPurchase })) })), simulated: true as const }
 }

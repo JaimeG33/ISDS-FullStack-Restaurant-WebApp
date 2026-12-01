@@ -21,9 +21,11 @@ export function createCheckoutApi(
     if (request.origin && allowed.includes(request.origin)) headers['access-control-allow-origin'] = request.origin
     const reply = (statusCode: number, body: unknown) => ({ statusCode, headers, body: JSON.stringify(body) })
     if (request.origin && !allowed.includes(request.origin)) return reply(403, { message: 'Origin is not allowed.' })
-    const receiptMatch = /^\/api\/orders\/(\d+)$/.exec(request.path)
-    const accountReceipt = /^\/api\/account\/orders\/(\d+)$/.exec(request.path)
-    const privateReceipt = request.method === 'GET' && (receiptMatch || accountReceipt)
+    const receiptMatch = /^\/api\/orders\/(\d+)(\/pickup)?$/.exec(request.path)
+    const accountReceipt = /^\/api\/account\/orders\/(\d+)(\/pickup)?$/.exec(request.path)
+    const orderMatch = receiptMatch || accountReceipt
+    const pickup = Boolean(orderMatch?.[2])
+    const privateReceipt = orderMatch && request.method === (pickup ? 'POST' : 'GET') && orderMatch
     const quoteRoute = request.path === '/api/checkout/quote' && request.method === 'POST'
     const guestSubmit = request.path === '/api/checkout' && request.method === 'POST'
     const accountSubmit = request.path === '/api/account/checkout' && request.method === 'POST'
@@ -41,7 +43,7 @@ export function createCheckoutApi(
       }
       if (privateReceipt) {
         connection = await getConnection()
-        return reply(200, await getGuestReceipt(connection, Number(privateReceipt[1]), request.accessToken ?? '', accountReceipt ? request.claims!.sub as string : undefined))
+        return reply(200, await getGuestReceipt(connection, Number(privateReceipt[1]), request.accessToken ?? '', accountReceipt ? request.claims!.sub as string : undefined, pickup))
       }
       if (!request.body || request.body.length > 100_000) return reply(400, { message: 'Checkout request is invalid.' })
       let value: unknown

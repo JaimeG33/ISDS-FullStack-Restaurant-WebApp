@@ -9,7 +9,7 @@ import { DemoOrders } from './DemoOrders'
 export const liveKitchen = import.meta.env.VITE_ENABLE_LIVE_KITCHEN === 'true'
 type Status = 'Received' | 'Preparing' | 'Ready'
 type Item = { id: number; quantity: number; name: string; variant: string; modId: number | null; modName: string | null; delta: string | null }
-type Ticket = { id: number; firstName: string; status: Status; estimatedReadyAt: string | null; items: Item[] }
+type Ticket = { id: number; firstName: string; status: Status; held: boolean; stageDueAt: string | null; items: Item[] }
 export interface KitchenQueue {
   employee: { EmployeeID: number; name: string; role: 'Cook' | 'Manager' }
   orders: Ticket[]
@@ -18,7 +18,7 @@ export interface KitchenQueue {
 const columns = [
   { status: 'Received', label: 'New', tone: 'blue', next: 'Preparing', action: 'Start preparing' },
   { status: 'Preparing', label: 'Preparing', tone: 'warn', next: 'Ready', action: 'Mark ready' },
-  { status: 'Ready', label: 'Ready for pickup', tone: 'ok', next: 'Picked up', action: 'Mark picked up' },
+  { status: 'Ready', label: 'Ready for pickup', tone: 'ok' },
 ] as const
 
 export function ActiveOrders({ openId }: { openId?: number }) {
@@ -33,21 +33,36 @@ function KitchenOrders({ openId }: { openId?: number }) {
   const queue = usePolling(() => auth.accountRequest<KitchenQueue>('/api/staff/orders'), () => false, auth.user?.userId ?? '')
   const orders = queue.value?.orders ?? []
   const open = orders.find(order => order.id === openId)
-  async function transition(order: Ticket) {
+  async function transition(order: Ticket, action: 'advance' | 'hold' | 'resume' | 'cancel') {
+    if (action === 'cancel' && !window.confirm(`Cancel order #${order.id}?`)) return
     const column = columns.find(value => value.status === order.status)!
     setPending(true)
     setActionError('')
     try {
       await auth.accountRequest(`/api/staff/orders/${order.id}/transition`, {
-        method: 'POST', body: JSON.stringify({ expected: order.status, next: column.next }),
+        method: 'POST', body: JSON.stringify({ expected: order.status, action, next: 'next' in column ? column.next : undefined }),
       })
-      if (column.next === 'Picked up') navigate('/staff/orders')
+      if (action === 'cancel' && openId === order.id) navigate('/staff/orders')
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Could not update the ticket.')
     } finally {
       queue.refresh()
       setPending(false)
     }
+  }
+  function actions(order: Ticket) {
+    const column = columns.find(value => value.status === order.status)!
+    const disabled = pending || Boolean(queue.error)
+    return <div className="kitchen-actions">
+      {'action' in column && <>
+        <Button size="sm" disabled={disabled} onClick={() => void transition(order, 'advance')}>{column.action}</Button>
+        <Button size="sm" className={order.held ? 'kitchen-action--resume' : 'kitchen-action--hold'} disabled={disabled}
+          onClick={() => void transition(order, order.held ? 'resume' : 'hold')}>
+          {order.held ? 'Resume normal estimate' : 'Hold'}
+        </Button>
+      </>}
+      <Button size="sm" className="kitchen-action--cancel" disabled={disabled} onClick={() => void transition(order, 'cancel')}>Cancel order</Button>
+    </div>
   }
   return <StaffLayout active="orders" operational identity={queue.value?.employee}>
     <StaffHeader title="Active orders">
@@ -61,8 +76,9 @@ function KitchenOrders({ openId }: { openId?: number }) {
         <div className="board__head"><Pill tone={column.tone}>{column.label}</Pill><span className="count">{tickets.length}</span></div>
         {tickets.map(order => <article className="ticket card" key={order.id}>
           <a href={`#/staff/orders/${order.id}`}><strong>#{order.id} · {order.firstName}</strong></a>
-          {order.estimatedReadyAt && <p className="muted small">Estimated pickup {new Date(order.estimatedReadyAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</p>}
-          <Button size="sm" disabled={pending || Boolean(queue.error)} onClick={() => void transition(order)}>{column.action}</Button>
+          {order.held ? <Pill tone="warn">On hold</Pill> : order.status === 'Preparing' && order.stageDueAt &&
+            <p className="muted small">Estimated pickup {new Date(order.stageDueAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</p>}
+          {actions(order)}
         </article>)}
         {!tickets.length && <p className="muted small board__empty">Nothing here.</p>}
       </section>
@@ -74,7 +90,7 @@ function KitchenOrders({ openId }: { openId?: number }) {
         {open.items.filter(mod => mod.id === item.id && mod.modId !== null).map(mod =>
           <div key={mod.modId}>{mod.modName} ({mod.delta})</div>)}
       </li>)}</ul>
-      <Button disabled={pending || Boolean(queue.error)} onClick={() => void transition(open)}>{columns.find(column => column.status === open.status)?.action}</Button>
+      {actions(open)}
     </aside>}
   </StaffLayout>
 }

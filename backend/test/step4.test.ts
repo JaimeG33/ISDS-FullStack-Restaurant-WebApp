@@ -38,3 +38,42 @@ test('repeating a confirmed staff action performs no writes', async () => {
   assert.equal(calls, 2)
   assert.equal(rolledBack, true)
 })
+
+test('holding a preparing order records a pause without changing its status', async () => {
+  const statements: string[] = []
+  const connection = {
+    execute: async (sql: string) => {
+      statements.push(sql)
+      if (sql.includes('FROM EMPLOYEE')) return [[{ EmployeeID: 2, role: 'Manager' }]]
+      if (sql.includes('FOR UPDATE')) return [[{ Stat: 'Preparing', HeldRemainingMs: null }]]
+      return [{ affectedRows: 1 }]
+    },
+    beginTransaction: async () => {},
+    commit: async () => {},
+  } as unknown as PoolConnection
+  const response = await kitchenRequest(connection, 'employee-subject', 'POST', '/api/staff/orders/3/transition',
+    JSON.stringify({ expected: 'Preparing', action: 'hold' }))
+  assert.deepEqual(response, [200, { status: 'Preparing', held: true }])
+  assert.match(statements[2], /SET HeldRemainingMs = .*TIMESTAMPDIFF/)
+  assert.match(statements[2], /StageDueAt = NULL/)
+  assert.equal(statements.length, 3)
+})
+
+test('cancelling after preparation starts changes the status without returning ingredients', async () => {
+  const statements: string[] = []
+  const connection = {
+    execute: async (sql: string) => {
+      statements.push(sql)
+      if (sql.includes('FROM EMPLOYEE')) return [[{ EmployeeID: 2, role: 'Cook' }]]
+      if (sql.includes('FOR UPDATE')) return [[{ Stat: 'Preparing', HeldRemainingMs: 5000 }]]
+      return [{ affectedRows: 1 }]
+    },
+    beginTransaction: async () => {},
+    commit: async () => {},
+  } as unknown as PoolConnection
+  const response = await kitchenRequest(connection, 'employee-subject', 'POST', '/api/staff/orders/3/transition',
+    JSON.stringify({ expected: 'Preparing', action: 'cancel' }))
+  assert.deepEqual(response, [200, { status: 'Cancelled' }])
+  assert.ok(statements.every(sql => !sql.includes('INVENTORY')))
+  assert.match(statements[3], /INSERT INTO KITCHEN_ORDER_TRANSITION/)
+})

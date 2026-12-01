@@ -1,3 +1,4 @@
+import { allocateCheckoutId } from './checkout-id.js'
 import type { PoolConnection, RowDataPacket } from 'mysql2/promise'
 
 export async function consumeStock(
@@ -33,4 +34,28 @@ export async function consumeStock(
     }
   }
   return null
+}
+
+export async function restoreUnpreparedStock(connection: PoolConnection, orderId: string, employeeId: number) {
+  const [movements] = await connection.execute<Array<RowDataPacket & {
+    IngredientID: number; OrderItemID: number; Quantity: string
+  }>>(
+    `SELECT m.IngredientID, m.OrderItemID, -m.QuantityChangeUsageUnits AS Quantity
+     FROM INVENTORY_MOVEMENT m JOIN ORDER_ITEM_LIST oi ON oi.OrderItemID = m.OrderItemID
+     WHERE oi.OrderID = ? AND m.MovementType = 'CheckoutConsumption'
+     ORDER BY m.IngredientID, m.OrderItemID`, [orderId],
+  )
+  for (const movement of movements) {
+    const [result] = await connection.execute(
+      'UPDATE INVENTORY SET QuantityOnHandUsageUnits = QuantityOnHandUsageUnits + ?, LastUpdatedAt = UTC_TIMESTAMP() WHERE IngredientID = ?',
+      [movement.Quantity, movement.IngredientID],
+    )
+    if ((result as { affectedRows: number }).affectedRows !== 1) throw new Error('Missing inventory balance for cancellation')
+  }
+  for (const movement of movements) {
+    await connection.execute(
+      "INSERT INTO INVENTORY_MOVEMENT (MovementID, IngredientID, OrderItemID, EmployeeID, QuantityChangeUsageUnits, MovementType, OccurredAt) VALUES (?, ?, ?, ?, ?, 'CancellationReturn', UTC_TIMESTAMP())",
+      [await allocateCheckoutId(connection, 'INVENTORY_MOVEMENT'), movement.IngredientID, movement.OrderItemID, employeeId, movement.Quantity],
+    )
+  }
 }

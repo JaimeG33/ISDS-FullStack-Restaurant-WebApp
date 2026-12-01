@@ -160,3 +160,13 @@ select.field__input { appearance: auto; }
   .signin__title { font-size: 32px; line-height: 36px; }
   .signin__form { padding: 32px 16px; }
 }
+
+.kitchen-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.kitchen-actions .kitchen-action--hold { background: #a8470a; color: white; }
+.kitchen-actions .kitchen-action--resume { background: #a5d7fa; color: #102a43; }
+.kitchen-actions .kitchen-action--cancel { background: #b42318; color: white; }
