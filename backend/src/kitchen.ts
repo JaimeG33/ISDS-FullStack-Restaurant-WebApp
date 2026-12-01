@@ -16,10 +16,10 @@ export async function kitchenRequest(connection: PoolConnection, subject: string
     return [403, { message: 'Kitchen access requires an authorized employee account.' }] as const
   }
   if (method === 'GET' && path === '/api/staff/orders') {
-    const [orders] = await connection.query<RowDataPacket[]>(`
+    const [orders] = await connection.query<Array<RowDataPacket & { id: number; heldRemainingMs: number | null }>>(`
       SELECT OrderID AS id, FName AS firstName, Stat AS status,
         DATE_FORMAT(OrderDate, '%Y-%m-%dT%H:%i:%sZ') AS placedAt,
-        HeldRemainingMs IS NOT NULL AS held,
+        HeldRemainingMs AS heldRemainingMs,
         DATE_FORMAT(StageDueAt, '%Y-%m-%dT%H:%i:%s.%fZ') AS stageDueAt,
         DATE_FORMAT(EstimatedReadyAt, '%Y-%m-%dT%H:%i:%sZ') AS estimatedReadyAt
       FROM CUSTOMER_ORDER WHERE KitchenVisible = 1 AND Stat IN ('Received', 'Preparing', 'Ready')
@@ -35,7 +35,7 @@ export async function kitchenRequest(connection: PoolConnection, subject: string
       WHERE oi.OrderID IN (${ids.map(() => '?').join(',')})
       ORDER BY oi.OrderItemID, ci.CustomID
     `, ids)
-    return [200, { employee, orders: orders.map(order => ({ ...order, items: items.filter(item => item.orderId === order.id) })) }] as const
+    return [200, { employee, orders: orders.map(({ heldRemainingMs, ...order }) => ({ ...order, held: heldRemainingMs !== null, items: items.filter(item => item.orderId === order.id) })) }] as const
   }
 
   const match = /^\/api\/staff\/orders\/(\d+)\/transition$/.exec(path)

@@ -77,3 +77,19 @@ test('cancelling after preparation starts changes the status without returning i
   assert.ok(statements.every(sql => !sql.includes('INVENTORY')))
   assert.match(statements[3], /INSERT INTO KITCHEN_ORDER_TRANSITION/)
 })
+
+test('staff queue returns real booleans for both running and held timers', async () => {
+  const connection = {
+    execute: async (sql: string) => sql.includes('FROM EMPLOYEE')
+      ? [[{ EmployeeID: 2, role: 'Cook' }]]
+      : [[]],
+    query: async () => [[
+      { id: 1, status: 'Received', heldRemainingMs: null },
+      { id: 2, status: 'Preparing', heldRemainingMs: 0 },
+    ]],
+  } as unknown as PoolConnection
+  const [status, body] = await kitchenRequest(connection, 'employee-subject', 'GET', '/api/staff/orders')
+  assert.equal(status, 200)
+  assert.ok('orders' in body)
+  assert.deepEqual(body.orders.map(order => [order.id, order.held]), [[1, false], [2, true]])
+})

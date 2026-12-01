@@ -16,8 +16,56 @@ type StageState = 'done' | 'current' | 'todo'
 /** C6 · Order confirmed + live status — UC 2.2 step 8, UC 2.3, UC 2.4. */
 export function OrderStatus({ orderId, accessToken }: { orderId?: number; accessToken?: string }) {
   if (orderId && (accessToken || liveKitchen)) return <PersistedOrderStatus orderId={orderId} accessToken={accessToken} />
-  if (liveKitchen) return <div className="page"><NavBar active="status" /><main className="section narrow"><h1>Track your order</h1><p>Open the private link from your checkout confirmation or find the order in your account.</p><a href="#/account">Order history</a></main><SiteFooter /></div>
+  if (liveKitchen) return <TrackAccountOrders />
   return <DemoOrderStatus orderId={orderId} />
+}
+
+type TrackingOrder = Pick<GuestReceipt, 'orderId' | 'status' | 'held' | 'stageDueAt'>
+
+function TrackAccountOrders() {
+  const auth = useAuth()
+  return <div className="page">
+    <NavBar active="status" />
+    <main className="section narrow stack-20">
+      <h1 className="display page-title">Order status</h1>
+      {auth.loading ? <p role="status">Checking your sign-in…</p> : auth.user ?
+        <ActiveAccountOrders key={auth.user.userId} userId={auth.user.userId} /> :
+        <p>Open your private confirmation link or <a href="#/account">sign in</a> to see your active orders.</p>}
+    </main>
+    <SiteFooter />
+  </div>
+}
+
+function ActiveAccountOrders({ userId }: { userId: string }) {
+  const auth = useAuth()
+  const { value, error, refresh } = usePolling(
+    () => auth.accountRequest<{ orders: TrackingOrder[] }>('/api/account/orders/active'),
+    () => false,
+    userId,
+  )
+  return <>
+    {error && <p role="alert">{error} <button onClick={refresh}>Refresh</button></p>}
+    {!value && !error && <p role="status">Loading your active orders…</p>}
+    {value?.orders.length === 0 && <p>You have no active orders.</p>}
+    {value?.orders.map(order => <section key={order.orderId} className="card receipt stack-10">
+      <h2 className="h-20">Order #{order.orderId}</h2>
+      <OrderProgress order={order} />
+      <a href={`#/order/${order.orderId}`}>{order.status === 'Ready' ? 'Open order to confirm pickup' : 'View order details'}</a>
+    </section>)}
+    <a href="#/account">Order history</a>
+  </>
+}
+
+function OrderProgress({ order }: { order: TrackingOrder }) {
+  const now = useNow()
+  const deadline = order.stageDueAt ? Date.parse(order.stageDueAt) : null
+  return <>
+    <span className="pill pill--blue" role="status">{order.status === 'Ready' ? 'Ready for pickup' : order.status}</span>
+    {order.held ? <p>The kitchen has put your order on hold.</p> :
+      order.status === 'Preparing' && deadline !== null && <p>
+        {deadline > now ? `${mmss(Math.ceil((deadline - now) / 1000))} estimated remaining` : 'Checking pickup status…'}
+      </p>}
+  </>
 }
 
 function DemoOrderStatus({ orderId }: { orderId?: number }) {
@@ -29,7 +77,6 @@ function DemoOrderStatus({ orderId }: { orderId?: number }) {
 
 function PersistedOrderStatus({ orderId, accessToken }: { orderId: number; accessToken?: string }) {
   const auth = useAuth()
-  const now = useNow()
   const [confirming, setConfirming] = useState(false)
   const [actionError, setActionError] = useState('')
   const { value: receipt, error, refresh } = usePolling(
@@ -37,7 +84,6 @@ function PersistedOrderStatus({ orderId, accessToken }: { orderId: number; acces
     value => ['Picked up', 'Cancelled'].includes(value.status),
     `${orderId}/${accessToken ?? auth.user?.userId ?? ''}`,
   )
-  const deadline = receipt?.stageDueAt ? Date.parse(receipt.stageDueAt) : null
   async function confirmPickup() {
     setConfirming(true)
     setActionError('')
@@ -57,14 +103,8 @@ function PersistedOrderStatus({ orderId, accessToken }: { orderId: number; acces
     {receipt && <>
       <div className="stack-10"><Pill tone="blue">Simulated payment approved</Pill><h1 className="display page-title">Thanks, {receipt.firstName}! Order #{receipt.orderId} is in.</h1><p className="muted">Keep this private link to view your receipt and status. No real card was charged.</p></div>
       <div className="card receipt">
-        <div className="row-between">
-          <h2 className="h-20">Order status</h2>
-          <span className="pill pill--blue" role="status">{receipt.status === 'Ready' ? 'Ready for pickup' : receipt.status}</span>
-        </div>
-        {receipt.held ? <p>The kitchen has put your order on hold.</p> :
-          receipt.status === 'Preparing' && deadline !== null && <p>
-            {deadline > now ? `${mmss(Math.ceil((deadline - now) / 1000))} estimated remaining` : 'Checking pickup status…'}
-          </p>}
+        <h2 className="h-20">Order status</h2>
+        <OrderProgress order={receipt} />
         {receipt.status === 'Ready' && <Button disabled={confirming} onClick={() => void confirmPickup()}>
           {confirming ? 'Confirming…' : 'I picked up my order'}
         </Button>}

@@ -1,7 +1,7 @@
 import { kitchenRequest } from './kitchen.js'
 import type { PoolConnection } from 'mysql2/promise'
 import { CheckoutValidationError, quoteCheckout, validateCheckoutInput } from './checkout-quote.js'
-import { CheckoutConflictError, CheckoutDeclinedError, CheckoutNotFoundError, CheckoutProfileRequiredError, getGuestReceipt, recoverCheckout, submitSimulatedCheckout, validateCheckoutSubmission } from './checkout-service.js'
+import { CheckoutConflictError, CheckoutDeclinedError, CheckoutNotFoundError, CheckoutProfileRequiredError, getActiveAccountOrders, getGuestReceipt, recoverCheckout, submitSimulatedCheckout, validateCheckoutSubmission } from './checkout-service.js'
 
 interface Request {
   method: string; path: string; origin?: string; requestId: string; body?: string;
@@ -26,12 +26,13 @@ export function createCheckoutApi(
     const orderMatch = receiptMatch || accountReceipt
     const pickup = Boolean(orderMatch?.[2])
     const privateReceipt = orderMatch && request.method === (pickup ? 'POST' : 'GET') && orderMatch
+    const activeAccountOrders = request.method === 'GET' && request.path === '/api/account/orders/active'
     const quoteRoute = request.path === '/api/checkout/quote' && request.method === 'POST'
     const guestSubmit = request.path === '/api/checkout' && request.method === 'POST'
     const accountSubmit = request.path === '/api/account/checkout' && request.method === 'POST'
     const staffRoute = request.path.startsWith('/api/staff/') && getKitchenConnection
-    if (!staffRoute && !quoteRoute && !guestSubmit && !accountSubmit && !privateReceipt) return reply(404, { message: 'Route not found.' })
-    if ((accountSubmit || accountReceipt) && (typeof request.claims?.sub !== 'string' || !request.claims.sub)) return reply(401, { message: 'Sign in is required.' })
+    if (!staffRoute && !activeAccountOrders && !quoteRoute && !guestSubmit && !accountSubmit && !privateReceipt) return reply(404, { message: 'Route not found.' })
+    if ((accountSubmit || accountReceipt || activeAccountOrders) && (typeof request.claims?.sub !== 'string' || !request.claims.sub)) return reply(401, { message: 'Sign in is required.' })
     let connection: PoolConnection | undefined
     try {
       if (staffRoute) {
@@ -40,6 +41,10 @@ export function createCheckoutApi(
         connection = await staffRoute()
         const [status, result] = await kitchenRequest(connection, subject, request.method, request.path, request.body)
         return reply(status, result)
+      }
+      if (activeAccountOrders) {
+        connection = await getConnection()
+        return reply(200, { orders: await getActiveAccountOrders(connection, request.claims!.sub as string) })
       }
       if (privateReceipt) {
         connection = await getConnection()

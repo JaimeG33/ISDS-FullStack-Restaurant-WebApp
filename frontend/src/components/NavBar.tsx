@@ -1,3 +1,4 @@
+import { simulatedCheckoutEnabled } from '../lib/checkout-api'
 import { useStore } from '../state/store'
 import { Logo } from './ui'
 
@@ -37,7 +38,7 @@ export function NavBar({ active, steps }: { active?: Section; steps?: 'checkout'
             Account
           </a>
           <a
-            href={lastOrderId ? `#/order/${lastOrderId}` : '#/track'}
+            href={!simulatedCheckoutEnabled && lastOrderId ? `#/order/${lastOrderId}` : '#/track'}
             className="navlink"
             aria-current={active === 'status' ? 'page' : undefined}
           >

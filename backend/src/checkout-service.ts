@@ -107,6 +107,19 @@ export async function submitSimulatedCheckout(connection: PoolConnection, input:
   }
 }
 
+export async function getActiveAccountOrders(connection: PoolConnection, subject: string) {
+  const [rows] = await connection.execute<Array<RowDataPacket & {
+    orderId: number; status: string; heldRemainingMs: number | null; stageDueAt: string | null
+  }>>(
+    `SELECT o.OrderID AS orderId, o.Stat AS status, o.HeldRemainingMs AS heldRemainingMs,
+            DATE_FORMAT(o.StageDueAt, '%Y-%m-%dT%H:%i:%s.%fZ') AS stageDueAt
+       FROM CUSTOMER_ORDER o JOIN CUSTOMER c ON c.CustomerID = o.CustomerID
+      WHERE c.AuthSubjectID = ? AND o.KitchenVisible = 1 AND o.Stat IN ('Received', 'Preparing', 'Ready')
+      ORDER BY o.OrderDate DESC, o.OrderID DESC`, [subject],
+  )
+  return rows.map(({ heldRemainingMs, ...order }) => ({ ...order, held: heldRemainingMs !== null }))
+}
+
 export async function getGuestReceipt(connection: PoolConnection, orderId: number, accessToken: string, subject?: string, pickUp = false) {
   if (!Number.isSafeInteger(orderId) || orderId < 1 || (!subject && !/^[A-Za-z0-9_-]{43}$/.test(accessToken))) throw new CheckoutNotFoundError()
   const [rows] = await connection.execute<Array<RowDataPacket & { OrderID: number; CustomerID: number | null; GuestAccessHash: Buffer; FName: string; LName: string; Stat: string; HeldRemainingMs: number | null; StageDueAt: string | null; SubTotal: string; Tax: string; Total: string; OrderDate: string; EstimatedReadyAt: string | null }>>(

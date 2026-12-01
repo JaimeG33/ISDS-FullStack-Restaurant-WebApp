@@ -220,7 +220,11 @@ function SimulatedCheckout() {
         if (typeof orderId !== 'number' || typeof token !== 'string') throw new Error('The order response was incomplete.')
         try { sessionStorage.removeItem(storageKey) } catch { /* Ignore storage failures. */ }
         clearCart()
-        navigate(`/order/${orderId}/${token}`)
+        if (auth.user && import.meta.env.VITE_ENABLE_LIVE_KITCHEN === 'true') {
+          navigate(`/order/${orderId}`)
+        } else {
+          navigate(`/order/${orderId}/${token}`)
+        }
       } catch (reason) { setError(reason instanceof Error ? reason.message : 'Checkout is temporarily unavailable.') }
       finally { setPaying(false) }
     })()

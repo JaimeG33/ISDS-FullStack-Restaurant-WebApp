@@ -30,3 +30,20 @@ test('invalid guest token cannot retrieve an order', async () => {
   const response = await api({ method: 'GET', path: '/api/orders/123', requestId: 'test', accessToken: 'invalid' })
   assert.equal(response.statusCode, 404)
 })
+
+test('active order tracker requires a JWT and uses its subject to load only operational orders', async () => {
+  const connection = {
+    execute: async (sql: string, args: string[]) => {
+      assert.match(sql, /AuthSubjectID = \? AND o.KitchenVisible = 1/)
+      assert.deepEqual(args, ['signed-in-subject'])
+      return [[{ orderId: 12, status: 'Ready', heldRemainingMs: null, stageDueAt: null }]]
+    },
+    release() {},
+  } as unknown as PoolConnection
+  const api = createCheckoutApi(async () => catalog, async () => connection)
+  const request = { method: 'GET', path: '/api/account/orders/active', requestId: 'test' }
+  assert.equal((await api(request)).statusCode, 401)
+  const response = await api({ ...request, claims: { sub: 'signed-in-subject' } })
+  assert.equal(response.statusCode, 200)
+  assert.deepEqual(JSON.parse(response.body), { orders: [{ orderId: 12, status: 'Ready', stageDueAt: null, held: false }] })
+})
