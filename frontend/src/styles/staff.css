@@ -1,5 +1,21 @@
 /* Staff screens E1–E7 (navy sidebar + ice main area). */
+/* Shifted Cool Slate & Cerulean Blue Palette for Staff Portal */
+.staff,
+.signin {
+  --navy: #0c243c;       /* Deeper midnight-slate sidebar */
+  --ice: #dce6f2;        /* Cooler, deeper slate-blue workspace */
+  --white: #f8fafc;      /* Soft off-white cards & inputs */
+  --sky: #bae6fd;        /* Light cyan-blue sidebar text */
+  --blue: #0284c7;       /* Cerulean blue active tab & buttons */
+  --blue-dark: #0369a1;  /* Deep cerulean accents */
+  --line: #cbd5e1;       /* Crisp slate borders */
+}
 
+/* Match the primary "Open kitchen" button on Sign-in to the new cerulean blue */
+.signin__form button:first-of-type {
+  background: var(--blue);
+  border-color: var(--blue);
+}
 /* ---------- E1 Sign-in ---------- */
 .signin { display: flex; min-height: 100vh; background: var(--white); }
 .signin__brand {
