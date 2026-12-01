@@ -104,6 +104,11 @@ function EmployeeSignIn() {
       <Button type="submit" block disabled={auth.loading || pending}>{auth.user ? 'Open kitchen' : 'Sign in'}</Button>
       {auth.user && <button type="button" onClick={() => void auth.signOut()}>Use a different account</button>}
       <a href="#/" className="text-btn">Back to customer site</a>
+      {import.meta.env.VITE_ENABLE_DEMO_STAFF_ENROLLMENT === 'true' && (
+        <p className="muted small">
+          Trouble signing in to staff? Go to <a href="#/account" className="link">Account</a> and select Become Cook or Become Manager under Demo staff access.
+        </p>
+      )}
     </form>
   </div>
 }
