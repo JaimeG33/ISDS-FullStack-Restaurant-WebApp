@@ -170,3 +170,25 @@ select.field__input { appearance: auto; }
 .kitchen-actions .kitchen-action--hold { background: #a8470a; color: white; }
 .kitchen-actions .kitchen-action--resume { background: #a5d7fa; color: #102a43; }
 .kitchen-actions .kitchen-action--cancel { background: #b42318; color: white; }
+
+.manager-panel label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.manager-panel :is(input:not([type="checkbox"]), select, textarea) {
+  border: 1px solid #a8b4c0;
+  border-radius: 0.4rem;
+  background: white;
+  color: #172533;
+  padding: 0.45rem 0.6rem;
+  max-width: 100%;
+}
+.manager-panel fieldset {
+  min-width: 0;
+}
+.manager-panel table {
+  width: 100%;
+  text-align: left;
+}

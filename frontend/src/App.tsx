@@ -1,3 +1,4 @@
+import { ManagerWorkspace } from './pages/staff/ManagerWorkspace'
 import { useEffect } from 'react'
 import { CustomizeModal } from './components/CustomizeModal'
 import { navigate, useRoute } from './lib/router'
@@ -48,6 +49,10 @@ function App() {
     if (path === '/staff') return <SignIn />
     if (isStaffArea && !staffAllowed && !staffLoading) return null
     if (isStaffArea && staffLoading) return null
+    const manager = /^\/staff\/(menu|inventory|sales|reports)$/.exec(path)
+    if (liveKitchen && manager && import.meta.env.VITE_ENABLE_MANAGER === 'true') {
+      return <ManagerWorkspace key={path + auth.user?.userId} section={manager[1] as 'menu' | 'inventory' | 'sales' | 'reports'} />
+    }
     if (liveKitchen && isStaffArea && !path.startsWith('/staff/orders')) return <a href="#/staff/orders">Back to active orders</a>
     const ticket = /^\/staff\/orders(?:\/(\d+))?$/.exec(path)
     if (ticket) return <ActiveOrders openId={ticket[1] ? Number(ticket[1]) : undefined} />

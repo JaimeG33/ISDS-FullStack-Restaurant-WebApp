@@ -47,3 +47,39 @@ test('active order tracker requires a JWT and uses its subject to load only oper
   assert.equal(response.statusCode, 200)
   assert.deepEqual(JSON.parse(response.body), { orders: [{ orderId: 12, status: 'Ready', stageDueAt: null, held: false }] })
 })
+
+test('manager routes reject anonymous users and cooks before management queries', async () => {
+  let sqlCalls = 0
+  const connection = {
+    execute: async (sql: string) => {
+      sqlCalls++
+      assert.match(sql, /FROM EMPLOYEE WHERE AuthSubjectID/)
+      return [[{ EmployeeID: 2, name: 'Cook', role: 'Cook' }]]
+    },
+    release() {},
+  } as unknown as PoolConnection
+  const api = createCheckoutApi(async () => catalog, async () => connection)
+  const request = { method: 'GET', path: '/api/manager/menu', requestId: 'test' }
+  assert.equal((await api(request)).statusCode, 401)
+  assert.equal(sqlCalls, 0)
+  assert.equal((await api({ ...request, claims: { sub: 'cook-subject' } })).statusCode, 403)
+  assert.equal(sqlCalls, 1)
+})
+
+test('manager sales uses Pacific midnights across the daylight saving boundary', async () => {
+  const connection = {
+    execute: async (sql: string, values: unknown[]) => {
+      if (sql.includes('FROM EMPLOYEE WHERE')) return [[{ EmployeeID: 3, name: 'Manager', role: 'Manager' }]]
+      assert.deepEqual(values, ['2026-03-08 08:00:00', '2026-03-09 07:00:00', false])
+      return [[]]
+    },
+    release() {},
+  } as unknown as PoolConnection
+  const api = createCheckoutApi(async () => catalog, async () => connection)
+  const response = await api({
+    method:'POST', path:'/api/manager/sales', requestId:'test', claims:{sub:'manager-subject'},
+    body:JSON.stringify({start:'2026-03-08',end:'2026-03-08',includeTests:false}),
+  })
+  assert.equal(response.statusCode, 200)
+  assert.deepEqual(JSON.parse(response.body).orders, [])
+})

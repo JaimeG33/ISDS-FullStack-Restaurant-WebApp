@@ -85,10 +85,10 @@ export async function kitchenRequest(connection: PoolConnection, subject: string
       await restoreUnpreparedStock(connection, match[1], employee.EmployeeID)
     }
     await connection.execute(
-      `UPDATE CUSTOMER_ORDER SET Stat = ?, HeldRemainingMs = NULL,
+      `UPDATE CUSTOMER_ORDER SET Stat = ?, HeldRemainingMs = NULL, ReadyAt = CASE WHEN ? = 'Ready' THEN COALESCE(ReadyAt, UTC_TIMESTAMP(3)) ELSE ReadyAt END,
        StageDueAt = CASE WHEN ? = 'Preparing' THEN TIMESTAMPADD(SECOND,
          GREATEST(0, COALESCE(TIMESTAMPDIFF(SECOND, EstimateCalculatedAt, EstimatedReadyAt), 0)), UTC_TIMESTAMP(3))
-       ELSE NULL END WHERE OrderID = ?`, [status, status, match[1]],
+       ELSE NULL END WHERE OrderID = ?`, [status, status, status, match[1]],
     )
     await connection.execute(
       'INSERT INTO KITCHEN_ORDER_TRANSITION (OrderID, EmployeeID, StatusAtTransition, OccurredAt) VALUES (?, ?, ?, UTC_TIMESTAMP())',

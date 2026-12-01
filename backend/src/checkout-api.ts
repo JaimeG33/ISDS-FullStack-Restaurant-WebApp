@@ -1,3 +1,4 @@
+import { managerRequest } from './manager.js'
 import { kitchenRequest } from './kitchen.js'
 import type { PoolConnection } from 'mysql2/promise'
 import { CheckoutValidationError, quoteCheckout, validateCheckoutInput } from './checkout-quote.js'
@@ -30,11 +31,20 @@ export function createCheckoutApi(
     const quoteRoute = request.path === '/api/checkout/quote' && request.method === 'POST'
     const guestSubmit = request.path === '/api/checkout' && request.method === 'POST'
     const accountSubmit = request.path === '/api/account/checkout' && request.method === 'POST'
+    const managerRoute = request.path.startsWith('/api/manager/')
     const staffRoute = request.path.startsWith('/api/staff/') && getKitchenConnection
-    if (!staffRoute && !activeAccountOrders && !quoteRoute && !guestSubmit && !accountSubmit && !privateReceipt) return reply(404, { message: 'Route not found.' })
+    if (!managerRoute && !staffRoute && !activeAccountOrders && !quoteRoute && !guestSubmit && !accountSubmit && !privateReceipt) return reply(404, { message: 'Route not found.' })
     if ((accountSubmit || accountReceipt || activeAccountOrders) && (typeof request.claims?.sub !== 'string' || !request.claims.sub)) return reply(401, { message: 'Sign in is required.' })
     let connection: PoolConnection | undefined
     try {
+      if (managerRoute) {
+        const subject = request.claims?.sub
+        if (typeof subject !== 'string' || !subject) return reply(401, { message: 'Sign in is required.' })
+        if ((request.body?.length ?? 0) > 100_000) return reply(400, { message: 'Request too large.' })
+        connection = await getConnection()
+        const [status, result] = await managerRequest(connection, subject, request.method, request.path, request.body)
+        return reply(status, result)
+      }
       if (staffRoute) {
         const subject = request.claims?.sub
         if (typeof subject !== 'string' || !subject) return reply(401, { message: 'Sign in is required.' })

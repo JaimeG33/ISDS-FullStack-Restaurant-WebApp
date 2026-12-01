@@ -18,7 +18,7 @@ const links: { id: StaffSection; label: string; managerOnly: boolean }[] = [
 export function StaffLayout({ active, children, identity, operational = false }: { active: StaffSection; children: ReactNode; identity?: { name: string; role: string }; operational?: boolean }) {
   const { staff, signOut } = useStore()
   const auth = useAuth()
-  const isManager = !operational && staff?.role === 'Manager'
+  const isManager = operational ? identity?.role === 'Manager' && import.meta.env.VITE_ENABLE_MANAGER === 'true' : staff?.role === 'Manager'
   const allowed = links.find((l) => l.id === active)!
   const blocked = allowed.managerOnly && !isManager
 
