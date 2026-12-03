@@ -43,12 +43,15 @@ export function ManagerSales({request,reports}:{request:ManagerRequest;reports:b
   useEffect(()=>{
     if (!start || !end) return
     let active = true
-    const priorEnd = dayOffset(start,-1)
     const length = Math.round((Date.parse(end)-Date.parse(start))/86400000)
-    void Promise.all([
-      request<{orders:Sale[]}>('sales',{start,end,includeTests}),
-      reports ? request<{orders:Sale[]}>('sales',{start:dayOffset(priorEnd,-length),end:priorEnd,includeTests}) : Promise.resolve({orders:[]}),
-    ]).then(([current,previous])=>{if(active) setData({orders:current.orders,previous:previous.orders})})
+    const first = reports ? dayOffset(start,-length-1) : start
+    void request<{orders:Sale[]}>('sales',{start:first,end,includeTests})
+      .then(({orders})=>{
+        if(active) setData({
+          orders: orders.filter(order=>order.day>=start),
+          previous: orders.filter(order=>order.day<start),
+        })
+      })
       .catch(e=>{if(active)setError(e.message)})
     return ()=>{active=false}
     // oxlint-disable-next-line react-hooks/exhaustive-deps

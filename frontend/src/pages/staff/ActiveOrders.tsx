@@ -30,7 +30,7 @@ function KitchenOrders({ openId }: { openId?: number }) {
   const [query, setQuery] = useState('')
   const [pending, setPending] = useState(false)
   const [actionError, setActionError] = useState('')
-  const queue = usePolling(() => auth.accountRequest<KitchenQueue>('/api/staff/orders'), () => false, auth.user?.userId ?? '')
+  const queue = usePolling(signal => auth.accountRequest<KitchenQueue>('/api/staff/orders', { signal }), () => false, auth.user?.userId ?? '')
   const orders = queue.value?.orders ?? []
   const open = orders.find(order => order.id === openId)
   async function transition(order: Ticket, action: 'advance' | 'hold' | 'resume' | 'cancel') {

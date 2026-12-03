@@ -39,7 +39,7 @@ function TrackAccountOrders() {
 function ActiveAccountOrders({ userId }: { userId: string }) {
   const auth = useAuth()
   const { value, error, refresh } = usePolling(
-    () => auth.accountRequest<{ orders: TrackingOrder[] }>('/api/account/orders/active'),
+    signal => auth.accountRequest<{ orders: TrackingOrder[] }>('/api/account/orders/active', { signal }),
     () => false,
     userId,
   )
@@ -80,7 +80,7 @@ function PersistedOrderStatus({ orderId, accessToken }: { orderId: number; acces
   const [confirming, setConfirming] = useState(false)
   const [actionError, setActionError] = useState('')
   const { value: receipt, error, refresh } = usePolling(
-    () => accessToken ? getGuestReceipt(orderId, accessToken) : auth.accountRequest<GuestReceipt>(`/api/account/orders/${orderId}`),
+    signal => accessToken ? getGuestReceipt(orderId, accessToken, signal) : auth.accountRequest<GuestReceipt>(`/api/account/orders/${orderId}`, { signal }),
     value => ['Picked up', 'Cancelled'].includes(value.status),
     `${orderId}/${accessToken ?? auth.user?.userId ?? ''}`,
   )

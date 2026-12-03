@@ -1,10 +1,11 @@
+import { apiFetch } from '../lib/api-fetch'
 import { parseCatalog } from '../data/catalog'
 
 export async function loadPublicCatalog(base: string, signal: AbortSignal) {
   const key = `burgerlab:public_catalog:1:${base}`
   const options = { signal, cache: 'no-store', credentials: 'omit' } as const
   async function status() {
-    const response = await fetch(base+'/api/catalog/version',options)
+    const response = await apiFetch(base+'/api/catalog/version',options)
     if (!response.ok) throw new Error('Availability unavailable')
     const data = await response.json()
     if (data.formatVersion!==1 || data.catalogKey!=='public_catalog' ||
@@ -20,7 +21,7 @@ export async function loadPublicCatalog(base: string, signal: AbortSignal) {
       if (cached.version===current.catalogVersion) return cached
     }
   } catch { /* Ignore inaccessible or malformed browser storage. */ }
-  const response = await fetch(base+'/api/catalog',options)
+  const response = await apiFetch(base+'/api/catalog',options)
   if (!response.ok) throw new Error('Catalog unavailable')
   const payload = await response.json()
   if (payload.catalogVersion!==current.catalogVersion) current = await status()

@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react'
 
-export function usePolling<T>(load: () => Promise<T>, stop: (value: T) => boolean, key: string, interval = 2500) {
+export function usePolling<T>(load: (signal: AbortSignal) => Promise<T>, stop: (value: T) => boolean, key: string, interval = 2500) {
   const [state, setState] = useState<{ key: string; value?: T; error?: string }>({ key })
   const [revision, setRevision] = useState(0)
   useEffect(() => {
+    const controller = new AbortController()
     let active = true
     let timer: ReturnType<typeof setTimeout>
     let delay = interval
     const tick = async () => {
       if (document.visibilityState === 'visible') {
         try {
-          const value = await load()
+          const value = await load(controller.signal)
           if (!active) return
           setState({ key, value })
           delay = interval
@@ -28,7 +29,7 @@ export function usePolling<T>(load: () => Promise<T>, stop: (value: T) => boolea
       if (active) timer = setTimeout(() => void tick(), delay + Math.random() * 500)
     }
     void tick()
-    return () => { active = false; clearTimeout(timer) }
+    return () => { active = false; controller.abort(); clearTimeout(timer) }
     // The caller's key represents the active identity and resource.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [key, revision, interval])

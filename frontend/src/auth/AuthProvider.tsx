@@ -1,3 +1,4 @@
+import { apiFetch } from '../lib/api-fetch'
 import { Amplify, defaultStorage } from '@aws-amplify/core'
 import {
   confirmResetPassword,
@@ -138,7 +139,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const headers = new Headers(init.headers)
         headers.set('content-type', 'application/json')
         headers.set('authorization', `Bearer ${token}`)
-        response = await fetch(`${apiBaseUrl}${path}`, {
+        response = await apiFetch(`${apiBaseUrl}${path}`, {
           ...init,
           headers,
           credentials: 'omit',
