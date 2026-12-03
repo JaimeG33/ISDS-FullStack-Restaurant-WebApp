@@ -36,7 +36,7 @@ export function Menu() {
               <div className="menu-card__photo">
                 <img onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/placeholder.svg' }} src={item.photo} alt={item.name} />
                 {item.badge && <Pill tone="blue">{item.badge}</Pill>}
-                {item.soldOut && <Pill tone="grey">{item.configurationError ? 'Unavailable' : 'Sold out today'}</Pill>}
+                {item.soldOut && <Pill tone="grey">{item.configurationError ? 'Unavailable' : item.availabilityLabel}</Pill>}
               </div>
               <div className="menu-card__body">
                 <h2 className="display menu-card__name">{item.name}</h2>
@@ -57,7 +57,7 @@ export function Menu() {
                     className="add-btn"
                     disabled={item.soldOut}
                     onClick={() => openCustomize(item.id)}
-                    aria-label={item.soldOut ? `${item.name} is sold out` : `Add ${item.name}`}
+                    aria-label={item.soldOut ? `${item.name} is unavailable` : `Add ${item.name}`}
                   >
                     +
                   </button>

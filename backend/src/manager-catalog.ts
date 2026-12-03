@@ -1,6 +1,14 @@
+import { archivedOrder, checkRecipe } from '../../frontend/src/data/recipe-check.js'
 import type { PoolConnection, RowDataPacket } from 'mysql2/promise'
 import { catalogQueries } from './full-catalog.js'
 import { ManagerConflict, ManagerInputError } from './manager-inventory.js'
+
+async function ingredientsWithStock(connection:PoolConnection) {
+  const [rows] = await connection.query<RowDataPacket[]>(`SELECT g.IngredientID ingredientId,g.Name name,g.UsageUnit usageUnit,g.IsActive isActive,
+    CAST(COALESCE(i.QuantityOnHandUsageUnits,0) AS CHAR) balance FROM INGREDIENT g
+    LEFT JOIN INVENTORY i ON i.IngredientID=g.IngredientID ORDER BY g.IngredientID`)
+  return rows as (RowDataPacket & Parameters<typeof checkRecipe>[2][number])[]
+}
 
 export async function managerCatalog(connection: PoolConnection) {
   await connection.query('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY')
@@ -8,6 +16,7 @@ export async function managerCatalog(connection: PoolConnection) {
     const [[version]] = await connection.query<RowDataPacket[]>("SELECT CAST(Version AS CHAR) AS version FROM CATALOG_VERSION WHERE CatalogKey='public_catalog'")
     const data: Record<string, unknown> = { version: version.version }
     for (const [key, sql] of Object.entries(catalogQueries)) {
+      if (key === 'ingredients') { data.ingredients = await ingredientsWithStock(connection); continue }
       const [rows] = await connection.query(sql.replace(" WHERE Status = 'Active'", ''))
       data[key] = rows
     }
@@ -53,9 +62,9 @@ export async function saveProduct(connection: PoolConnection, body: Record<strin
     }
     requireValue(p.status !== 'Active' || !flag(v.isAvailable) || ingredients.size > 0, 'Available variants need a recipe.')
   }
-  const available = variants.filter(v => flag(v.isAvailable))
+  const available = variants.filter(v => !v.archived)
   requireValue(p.status !== 'Active' || available.filter(v => flag(v.isDefault)).length === 1,
-    'An active product needs exactly one available default variant.')
+    'An active product needs exactly one non-archived default variant.')
   const ruleIngredients = new Set<number>()
   for (const rule of rules) {
     requireValue(rule && id(rule.ingredientId) && !ruleIngredients.has(rule.ingredientId) &&
@@ -69,6 +78,12 @@ export async function saveProduct(connection: PoolConnection, body: Record<strin
   try {
     const [[current]] = await connection.query<RowDataPacket[]>("SELECT CAST(Version AS CHAR) AS version FROM CATALOG_VERSION WHERE CatalogKey='public_catalog' FOR UPDATE")
     if (current?.version !== version) throw new ManagerConflict('The catalog changed. Reload it and review your edits before saving.')
+    const ingredients = await ingredientsWithStock(connection)
+    for (const v of variants) {
+      if (v.archived || !flag(v.isAvailable)) continue
+      const {errors} = checkRecipe(v.recipe, rules, ingredients)
+      requireValue(!errors.length, v.name+' - '+errors.join(' '))
+    }
     // The catalog version row serializes manager writes and coordinates with checkout.
     async function next(table: 'MENU_ITEM' | 'MENU_ITEM_VARIANT' | 'RECIPE_INGREDIENT' | 'MENU_ITEM_ALLOWED_MODIFICATION', column: string) {
       const [[row]] = await connection.query<RowDataPacket[]>(`SELECT COALESCE(MAX(${column}),0) + 1 AS nextId FROM ${table}`)
@@ -86,12 +101,12 @@ export async function saveProduct(connection: PoolConnection, body: Record<strin
     const [existingVariants] = await connection.execute<RowDataPacket[]>('SELECT VariantID FROM MENU_ITEM_VARIANT WHERE MenuItemID=?',[productId])
     requireValue([...variantIds].every(value => existingVariants.some(row => row.VariantID === value)), 'A variant does not belong to this product.')
     for (const row of existingVariants.filter(row => !variantIds.has(row.VariantID))) {
-      await connection.execute('UPDATE MENU_ITEM_VARIANT SET IsAvailable=0,IsDefault=0 WHERE VariantID=?',[row.VariantID])
+      await connection.execute('UPDATE MENU_ITEM_VARIANT SET IsAvailable=0,IsDefault=0,DisplayOrder=? WHERE VariantID=?',[archivedOrder,row.VariantID])
     }
     let recipeId = await next('RECIPE_INGREDIENT','RecipeIngredientID')
     for (const [index,v] of variants.entries()) {
       const variantId = v.variantId ?? await next('MENU_ITEM_VARIANT','VariantID')
-      const values = [v.name,v.price,v.basePrepSeconds,flag(v.isDefault),flag(v.isAvailable),index]
+      const values = [v.name,v.price,v.basePrepSeconds,!v.archived && flag(v.isDefault),!v.archived && flag(v.isAvailable),v.archived ? archivedOrder : index]
       if (v.variantId == null) {
         await connection.execute('INSERT INTO MENU_ITEM_VARIANT (VariantID,MenuItemID,VariantName,Price,BasePrepSeconds,IsDefault,IsAvailable,DisplayOrder) VALUES (?,?,?,?,?,?,?,?)',[variantId,productId,...values])
       } else {

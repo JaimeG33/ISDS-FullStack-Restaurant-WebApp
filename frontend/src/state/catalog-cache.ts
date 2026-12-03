@@ -3,36 +3,30 @@ import { parseCatalog } from '../data/catalog'
 export async function loadPublicCatalog(base: string, signal: AbortSignal) {
   const key = `burgerlab:public_catalog:1:${base}`
   const options = { signal, cache: 'no-store', credentials: 'omit' } as const
-
-  let cached
+  async function status() {
+    const response = await fetch(base+'/api/catalog/version',options)
+    if (!response.ok) throw new Error('Availability unavailable')
+    const data = await response.json()
+    if (data.formatVersion!==1 || data.catalogKey!=='public_catalog' ||
+        !Array.isArray(data.outOfStock) || !data.outOfStock.every(Number.isSafeInteger))
+      throw new Error('Invalid availability')
+    return data
+  }
+  let current = await status()
   try {
     const raw = localStorage.getItem(key)
-    if (raw) cached = parseCatalog(JSON.parse(raw))
-  } catch {
-    // A malformed or inaccessible cache is treated as a cold visit.
-  }
-  if (cached) {
-    try {
-      const response = await fetch(`${base}/api/catalog/version`, options)
-      if (response.ok) {
-        const version = await response.json()
-        if (version.formatVersion === 1 && version.catalogKey === 'public_catalog' &&
-            version.catalogVersion === cached.version) return cached
-      }
-    } catch {
-      signal.throwIfAborted()
+    if (raw) {
+      const cached = parseCatalog(JSON.parse(raw),current.outOfStock)
+      if (cached.version===current.catalogVersion) return cached
     }
-  }
-  signal.throwIfAborted()
-  const response = await fetch(`${base}/api/catalog`, options)
+  } catch { /* Ignore inaccessible or malformed browser storage. */ }
+  const response = await fetch(base+'/api/catalog',options)
   if (!response.ok) throw new Error('Catalog unavailable')
   const payload = await response.json()
-  const catalog = parseCatalog(payload)
+  if (payload.catalogVersion!==current.catalogVersion) current = await status()
+  if (payload.catalogVersion!==current.catalogVersion) throw new Error('Catalog changed during refresh')
+  const catalog = parseCatalog(payload,current.outOfStock)
   signal.throwIfAborted()
-  try {
-    localStorage.setItem(key, JSON.stringify(payload))
-  } catch {
-    // Private browsing and storage limits should not block menu access.
-  }
+  try { localStorage.setItem(key,JSON.stringify(payload)) } catch { /* Storage is optional. */ }
   return catalog
 }

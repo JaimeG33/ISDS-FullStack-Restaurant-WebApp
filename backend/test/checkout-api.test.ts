@@ -6,7 +6,7 @@ import type { PoolConnection } from 'mysql2/promise'
 const catalog = {
   catalogVersion: '1', products: [{ menuItemId: 101, name: 'Classic', status: 'Active' }],
   variants: [{ variantId: 201, menuItemId: 101, name: 'Standard', price: '6.49', basePrepSeconds: 180, isAvailable: 1 }],
-  ingredients: [], recipes: [], modifications: [],
+  ingredients: [{ingredientId:1,isActive:1}], recipes: [{variantId:201,ingredientId:1,quantityRequired:"1.000"}], modifications: [],
 }
 const cart = { lines: [{ menuItemId: 101, variantId: 201, quantity: 1, ingredientDeltas: [] }] }
 

@@ -1,6 +1,7 @@
+import { availability } from './availability.js'
 import { readFile } from 'node:fs/promises'
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager'
-import { createPool, type Pool, type RowDataPacket } from 'mysql2/promise'
+import { createPool, type Pool } from 'mysql2/promise'
 import { catalogResponse, connectionTestSql, type CatalogRow } from './catalog.js'
 import { DatabaseDiagnosticError, databaseStep } from './diagnostics.js'
 import { queryFullCatalog } from './full-catalog.js'
@@ -114,13 +115,7 @@ export function readCatalogVersion() {
   const result = pending.then(async () => {
     const database = await getPool()
     try {
-      const [[row]] = await databaseStep('database_query', () => database.query<RowDataPacket[]>({
-        sql: 'SELECT CAST(Version AS CHAR) AS version FROM CATALOG_VERSION WHERE CatalogKey = ?',
-        values: ['public_catalog'],
-        timeout: 5000,
-      }))
-      if (typeof row?.version !== 'string' || !/^\d+$/.test(row.version)) throw new Error('Invalid catalog version')
-      return row.version
+      return await availability(database)
     } catch (error) {
       expiresAt = 0
       throw error

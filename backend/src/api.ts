@@ -19,7 +19,7 @@ export function createApi(
   allowedOrigins: string[],
   logError: (details: Record<string, string>) => void = (details) => console.error(JSON.stringify(details)),
   readFullCatalog?: () => Promise<object>,
-  readCatalogVersion?: () => Promise<string>,
+  readCatalogVersion?: () => Promise<string | {catalogVersion:string;outOfStock:number[]}>,
 ) {
   return async (request: ApiRequest): Promise<ApiResponse> => {
     const headers: Record<string, string> = {
@@ -50,7 +50,8 @@ export function createApi(
     try {
       if (request.path === '/api/catalog/version') {
         if (!readCatalogVersion) throw new Error('Catalog version reader is not configured')
-        return reply(200, { formatVersion: 1, catalogKey: 'public_catalog', catalogVersion: await readCatalogVersion() })
+        const revision = await readCatalogVersion()
+        return reply(200, { formatVersion: 1, catalogKey: 'public_catalog', ...(typeof revision === 'string' ? {catalogVersion:revision} : revision) })
       }
       if (request.path === '/api/catalog') {
         if (!readFullCatalog) throw new Error('Catalog reader is not configured')

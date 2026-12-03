@@ -12,7 +12,7 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     let active = true
     const timeout = window.setTimeout(() => controller.abort(), 25000)
     const start = window.setTimeout(async () => {
-      setState({ data: null, loading: true, error: false })
+      setState(old=>({...old,loading:!old.data,error:false}))
       try {
         const base = import.meta.env.VITE_API_BASE_URL?.trim().replace(/\/$/, '')
         if (!base) throw new Error('Missing API')
@@ -23,6 +23,20 @@ export function CatalogProvider({ children }: { children: ReactNode }) {
     }, 0)
     return () => { active = false; window.clearTimeout(start); window.clearTimeout(timeout); controller.abort() }
   }, [attempt])
+  useEffect(()=>{
+    const refresh = () => {
+      if (document.visibilityState==='visible' && !location.hash.startsWith('#/staff')) setAttempt(n=>n+1)
+    }
+    const navigate = () => { if (['','#/','#/menu'].includes(location.hash)) refresh() }
+    document.addEventListener('visibilitychange',refresh)
+    window.addEventListener('hashchange',navigate)
+    const timer = window.setInterval(()=>{ if (document.visibilityState==='visible') navigate() }, 120000)
+    return ()=>{
+      document.removeEventListener('visibilitychange',refresh)
+      window.removeEventListener('hashchange',navigate)
+      window.clearInterval(timer)
+    }
+  },[])
   return <Context.Provider value={{ ...state, retry: () => setAttempt(n => n + 1) }}>{children}</Context.Provider>
 }
 export function CatalogStatus() {

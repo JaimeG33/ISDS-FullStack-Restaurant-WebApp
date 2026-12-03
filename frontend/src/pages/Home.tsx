@@ -78,7 +78,7 @@ export function Home() {
                   <strong>{item.name}</strong>
                   <span className="muted">
                     {item.sizes ? `from ${money(item.price)}` : money(item.price)}
-                    {item.soldOut && ' · sold out today'}
+                    {item.soldOut && ' - ' + (item.configurationError ? 'Unavailable' : item.availabilityLabel)}
                   </span>
                 </span>
               </button>

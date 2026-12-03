@@ -43,6 +43,7 @@ export interface MenuItem {
   variantId?: string
   catalogVersion?: string
   variants?: MenuItem[]
+  availabilityLabel?: string
   configurationError?: string
   id: string
   name: string

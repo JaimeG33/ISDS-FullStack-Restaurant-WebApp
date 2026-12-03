@@ -1,3 +1,4 @@
+import { availability } from './availability.js'
 import { demoStaffRole, setDemoStaffRole } from './demo-staff-role.js'
 import { managerRequest } from './manager.js'
 import { kitchenRequest } from './kitchen.js'
@@ -35,10 +36,15 @@ export function createCheckoutApi(
     const roleRoute = request.path === '/api/account/staff-role' && process.env.ENABLE_DEMO_STAFF_ENROLLMENT === 'true'
     const managerRoute = request.path.startsWith('/api/manager/')
     const staffRoute = request.path.startsWith('/api/staff/') && getKitchenConnection
-    if (!roleRoute && !managerRoute && !staffRoute && !activeAccountOrders && !quoteRoute && !guestSubmit && !accountSubmit && !privateReceipt) return reply(404, { message: 'Route not found.' })
+    const stockRoute = request.path === '/api/catalog/version' && request.method === 'GET'
+    if (!stockRoute && !roleRoute && !managerRoute && !staffRoute && !activeAccountOrders && !quoteRoute && !guestSubmit && !accountSubmit && !privateReceipt) return reply(404, { message: 'Route not found.' })
     if ((accountSubmit || accountReceipt || activeAccountOrders) && (typeof request.claims?.sub !== 'string' || !request.claims.sub)) return reply(401, { message: 'Sign in is required.' })
     let connection: PoolConnection | undefined
     try {
+      if (stockRoute) {
+        connection = await getConnection()
+        return reply(200, {formatVersion:1, catalogKey:'public_catalog', ...await availability(connection)})
+      }
       if (roleRoute) {
         const subject = request.claims?.sub
         if (typeof subject !== 'string' || !subject) return reply(401, { message: 'Sign in is required.' })

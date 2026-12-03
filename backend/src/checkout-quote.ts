@@ -76,6 +76,15 @@ export function quoteCheckout(catalog: Record<string, unknown>, input: CheckoutI
     const product = products.find(row => row.menuItemId === line.menuItemId && row.status === 'Active')
     const variant = variants.find(row => row.variantId === line.variantId && row.menuItemId === line.menuItemId && bool(row.isAvailable))
     if (!product || !variant) throw new CheckoutValidationError('An item is no longer available. Review your cart.')
+    const baseRecipe = recipes.filter(row=>row.variantId===line.variantId)
+    if (!baseRecipe.length || baseRecipe.some(r=>!ingredients.some(i=>i.ingredientId===r.ingredientId && bool(i.isActive)) || mills(r.quantityRequired)<=0n))
+      throw new CheckoutValidationError('This recipe is unavailable.')
+    for (const rule of rules.filter(r=>r.menuItemId===line.menuItemId && bool(r.isAvailable))) {
+      const row = baseRecipe.find(r=>r.ingredientId===rule.ingredientId)
+      const qty = row ? mills(row.quantityRequired) : 0n
+      if (qty<mills(rule.minFinalQty) || qty>mills(rule.maxFinalQty))
+        throw new CheckoutValidationError('This variation is unavailable.')
+    }
     const basePrice = cents(variant.price)
     if (basePrice < 0n) throw new CheckoutValidationError('An item price is invalid.')
     let unitPrice = basePrice
@@ -99,7 +108,7 @@ export function quoteCheckout(catalog: Record<string, unknown>, input: CheckoutI
       return { ingredientId: delta.ingredientId, name: text(ingredient.name), quantityDelta: delta.quantityDelta, priceAdjustment: decimal(priceAdjustment) }
     })
     const usage = new Map<number, bigint>()
-    for (const recipe of recipes.filter(row => row.variantId === line.variantId)) {
+    for (const recipe of baseRecipe) {
       if (!positiveId(recipe.ingredientId)) throw new CheckoutValidationError('A recipe ingredient is invalid.')
       usage.set(recipe.ingredientId, (usage.get(recipe.ingredientId) ?? 0n) + mills(recipe.quantityRequired))
     }

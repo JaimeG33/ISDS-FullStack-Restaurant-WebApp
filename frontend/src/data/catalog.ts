@@ -1,4 +1,5 @@
-import type { MenuItem } from './menu'
+import { archivedOrder } from './recipe-check.js'
+import type { MenuItem } from './menu.js'
 type Row = Record<string, unknown>
 export interface Catalog { version: string; items: MenuItem[]; hero: string }
 const number = (value: unknown) => {
@@ -16,7 +17,7 @@ const id = (value: unknown) => {
 }
 const text = (value: unknown) => { if (typeof value !== 'string') throw new Error('Invalid text'); return value }
 const flag = (value: unknown) => { if (value !== 0 && value !== 1) throw new Error('Invalid flag'); return value === 1 }
-export function parseCatalog(input: unknown): Catalog {
+export function parseCatalog(input: unknown, shortages:number[] = []): Catalog {
   if (!input || typeof input !== 'object') throw new Error('Invalid catalog')
   const data = input as Record<string, unknown>
   if (data.formatVersion !== 1 || data.catalogKey !== 'public_catalog' || typeof data.catalogVersion !== 'string' || !/^\d+$/.test(data.catalogVersion)) throw new Error('Invalid version')
@@ -35,37 +36,47 @@ export function parseCatalog(input: unknown): Catalog {
     const productId = id(product.menuItemId)
     const base: MenuItem = { id: productId, name: text(product.name), shortName: text(product.name), description: product.description === null ? '' : text(product.description), category: text(product.category), price: 0, prepSeconds: 0, tags: [], allergens: ['Information not provided'], photo: image(links.find(row => row.menuItemId === product.menuItemId && row.isPrimary === 1)?.imageId), catalogVersion: data.catalogVersion as string }
     try {
-      const choices = variants.filter(row => row.menuItemId === product.menuItemId)
-      if (!choices.length || choices.filter(row => row.isDefault === 1).length !== 1) throw new Error('Invalid default')
+      const choices = variants.filter(row => row.menuItemId === product.menuItemId && row.displayOrder !== archivedOrder)
+      if (!choices.length) throw new Error('Invalid default')
       const selectedRules = rules.filter(row => row.menuItemId === product.menuItemId && row.isAvailable === 1)
       if (new Set(selectedRules.map(row => row.ingredientId)).size !== selectedRules.length) throw new Error('Duplicate rule')
-      const configured = choices.map(variant => {
-        const variantId = id(variant.variantId), price = decimal(variant.price)
-        if (price < 0) throw new Error('Invalid price')
-        const recipe = recipes.filter(row => row.variantId === variant.variantId)
-        if (!recipe.length || new Set(recipe.map(row => row.ingredientId)).size !== recipe.length) throw new Error('Invalid recipe')
-        for (const row of recipe) {
-          if (decimal(row.quantityRequired) < 0 || !ingredients.some(i => i.ingredientId === row.ingredientId && i.isActive === 1)) throw new Error('Invalid ingredient')
+      const configured = choices.flatMap(variant => {
+        try {
+          const variantId = id(variant.variantId), price = decimal(variant.price)
+          if (price < 0) throw new Error('Invalid price')
+          const recipe = recipes.filter(row => row.variantId === variant.variantId)
+          if (!recipe.length || new Set(recipe.map(row => row.ingredientId)).size !== recipe.length) throw new Error('Invalid recipe')
+          for (const row of recipe) {
+            if (decimal(row.quantityRequired) <= 0 || !ingredients.some(i => i.ingredientId === row.ingredientId && i.isActive === 1)) throw new Error('Invalid ingredient')
+          }
+          const item: MenuItem = { ...base, variantId, variantName: text(variant.name), price, prepSeconds: number(variant.basePrepSeconds), soldOut: !flag(variant.isAvailable) || shortages.includes(Number(variantId)), availabilityLabel: flag(variant.isAvailable) ? 'Out of stock' : 'Temporarily unavailable', removables: [], extras: [] }
+          for (const rule of selectedRules) {
+            const ingredient = ingredients.find(row => row.ingredientId === rule.ingredientId && row.isActive === 1)
+            if (!ingredient) throw new Error('Missing ingredient')
+            const ingredientId = id(ingredient.ingredientId), name = text(ingredient.name)
+            const baseline = recipe.find(row => row.ingredientId === rule.ingredientId)
+            const quantity = baseline ? decimal(baseline.quantityRequired) : 0
+            const min = decimal(rule.minFinalQty), max = decimal(rule.maxFinalQty)
+            if (min < 0 || max < min || quantity < min || quantity > max) throw new Error('Invalid limits')
+            if (flag(rule.canRemove) && quantity > 0 && min === 0) item.removables!.push({ id: ingredientId, name, quantity, amount: `${quantity} ${text(ingredient.usageUnit)}`, price: decimal(rule.removePricePerUnit), seconds: number(rule.removedPrepSecPerUnit) })
+            if (decimal(rule.addPricePerUnit) < 0 || number(rule.addedPrepSecPerUnit) < 0 || number(rule.removedPrepSecPerUnit) < 0) throw new Error('Invalid adjustment')
+            if (flag(rule.canAdd) && max - quantity >= 1) item.extras!.push({ id: ingredientId, name, short: name.toLowerCase(), price: decimal(rule.addPricePerUnit), seconds: number(rule.addedPrepSecPerUnit), max: Math.floor(max - quantity) })
+          }
+          return [item]
+        } catch {
+          // A broken recipe must not take valid sibling sizes off the menu.
+          return []
         }
-        const item: MenuItem = { ...base, variantId, variantName: text(variant.name), price, prepSeconds: number(variant.basePrepSeconds), soldOut: !flag(variant.isAvailable), removables: [], extras: [] }
-        for (const rule of selectedRules) {
-          const ingredient = ingredients.find(row => row.ingredientId === rule.ingredientId && row.isActive === 1)
-          if (!ingredient) throw new Error('Missing ingredient')
-          const ingredientId = id(ingredient.ingredientId), name = text(ingredient.name)
-          const baseline = recipe.find(row => row.ingredientId === rule.ingredientId)
-          const quantity = baseline ? decimal(baseline.quantityRequired) : 0
-          const min = decimal(rule.minFinalQty), max = decimal(rule.maxFinalQty)
-          if (min < 0 || max < min || quantity < min || quantity > max) throw new Error('Invalid limits')
-          if (flag(rule.canRemove) && quantity > 0 && min === 0) item.removables!.push({ id: ingredientId, name, quantity, amount: `${quantity} ${text(ingredient.usageUnit)}`, price: decimal(rule.removePricePerUnit), seconds: number(rule.removedPrepSecPerUnit) })
-          if (decimal(rule.addPricePerUnit) < 0 || number(rule.addedPrepSecPerUnit) < 0 || number(rule.removedPrepSecPerUnit) < 0) throw new Error('Invalid adjustment')
-          if (flag(rule.canAdd) && max - quantity >= 1) item.extras!.push({ id: ingredientId, name, short: name.toLowerCase(), price: decimal(rule.addPricePerUnit), seconds: number(rule.addedPrepSecPerUnit), max: Math.floor(max - quantity) })
-        }
-        return item
       })
-      const defaultRow = choices.find(row => row.isDefault === 1)!
-      const selected = configured.find(row => row.variantId === String(defaultRow.variantId) && !row.soldOut) ?? configured.find(row => !row.soldOut) ?? configured[0]
-      const available = configured.filter(row => !row.soldOut)
-      return { ...selected, price: Math.min(...(available.length ? available : configured).map(row => row.price)), soldOut: !available.length, defaultVariantId: selected.variantId, variants: configured, sizes: choices.length > 1 ? choices.map((row, i) => ({ id: String(row.variantId), name: text(row.name), price: configured[i].price, available: !configured[i].soldOut, prepSeconds: configured[i].prepSeconds })) : undefined }
+      if (!configured.length) throw new Error('No valid options')
+      const preferred = choices.find(row=>row.isDefault===1)?.variantId
+      const available = configured.filter(row=>!row.soldOut)
+      const pool = available.length ? available : configured
+      const selected = pool.find(row=>row.variantId===String(preferred)) ?? pool[0]
+      return { ...selected, price: Math.min(...pool.map(row=>row.price)), soldOut: !available.length,
+        availabilityLabel: pool.some(v=>v.availabilityLabel==='Out of stock') ? 'Out of stock' : 'Temporarily unavailable',
+        defaultVariantId: selected.variantId, variants: configured,
+        sizes: configured.length>1 ? configured.map(v=>({id:v.variantId!, name:v.variantName!,price:v.price,available:!v.soldOut,prepSeconds:v.prepSeconds})) : undefined }
     } catch {
       return { ...base, soldOut: true, configurationError: 'This item is temporarily unavailable.' }
     }
