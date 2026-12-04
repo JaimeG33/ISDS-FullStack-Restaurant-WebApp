@@ -63,3 +63,8 @@ The staff Menu redesign and relational categories are deployed on database-imple
 ## December 4 menu options and photo uploads
 
 Deployed the owner-applied size/type/photo schema extension, configuration editing and creation, assigned photo pools, S3 uploads and CloudFront delivery. Existing variant IDs and purchase snapshots remain intact. Calories/descriptions remain optional and employee-only. Menu quantities accept whole units while Inventory precision is unchanged. See docs/menu-options-media-rollout.md for the database structure, AWS resources, deployment evidence, verification and rollback.
+
+
+## December 4 inventory deployment
+
+Deployed counted-balance corrections, the wider balance card grid, and server-paginated stock history on database-implementation in Amplify job 30 (commit 4b75b6e). The existing checkout Lambda was updated first; no schema or seed changes were made. Read-only live inventory queries and hosted bundle/menu/sign-in checks passed. Main remains unchanged. See docs/inventory-rollout.md for verification scope and rollback.
