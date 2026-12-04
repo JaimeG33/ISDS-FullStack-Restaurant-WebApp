@@ -4,11 +4,11 @@ Implemented December 4, 2026 on database-implementation. Preserve main. Demo Man
 
 ## Database structure
 
-The owner applied database/migrations/proposals/2026-12-04-menu-options-media.sql. Live verification confirmed six size-linked variants, Vanilla on variant 210, unchanged variant IDs 201–210, and blank calories. The recipe audit found no fractional quantities.
+The owner applied database/migrations/proposals/2026-12-04-menu-options-media.sql. Live verification confirmed six size-linked variants, Vanilla on variant 210, unchanged variant IDs 201â€“210, and blank calories. The recipe audit found no fractional quantities.
 
 - MENU_ITEM_SIZE and MENU_ITEM_VARIATION define ordered, product-owned size and type labels. They hold no prices or recipes.
 - MENU_ITEM_VARIANT remains the purchasable configuration with its existing price, preparation time, availability, default and historical ID. It gains size/type references, optional integer calories and optional description. Composite foreign keys enforce product ownership. Generated normalized keys enforce unique combinations including null dimensions.
-- Fries 204–206 and Soda 207–209 are sizes. Milkshake 210 is Vanilla. Burger configurations remain Standard. Labels remain synchronized for older consumers and new purchase snapshots.
+- Fries 204â€“206 and Soda 207â€“209 are sizes. Milkshake 210 is Vanilla. Burger configurations remain Standard. Labels remain synchronized for older consumers and new purchase snapshots.
 - RECIPE_INGREDIENT continues to reference VariantID. MENU_ITEM_ALLOWED_MODIFICATION remains shared across the product's configurations. Existing decimal quantity columns and inventory precision remain intact. Menu API writes accept integral quantities only.
 - IMAGE_ASSET gains storage type, full and thumbnail keys, uploader and upload timestamp. Existing bundled image paths continue working.
 - MENU_ITEM_IMAGE remains the product photo pool with ordered associations and one primary image when nonempty. Removing an assignment preserves the shared asset and all other references.
@@ -41,13 +41,13 @@ Set MEDIA_BUCKET and MEDIA_ORIGIN on checkout/cleanup, and VITE_MEDIA_ORIGIN on 
 
 ## Verification
 
-- 42 backend tests passed, including decoded image validation, bounded output, no enlargement and image-origin validation. Three frontend request/retry tests passed.
+- 44 backend tests passed, including decoded image validation, bounded output, no enlargement and image-origin validation. Three frontend request/retry tests passed.
 - Frontend lint and production build passed, with manager and live-kitchen flags enabled. Both Lambda packages built successfully.
 - Live save checks covered unchanged data, nutrition-only revision behavior, integer rejection, new unavailable configurations, repeat finalization, photo pool commitment and CloudFront delivery. Test definitions/configurations and photographs were removed, and original Fries data restored.
 - Hosted browser checks verified three Fries sizes with no variations, initially collapsed recipe rows, full-width responsive fields and layouts at 1440, 820 and 390 pixels without horizontal editor overflow.
 - A real hosted upload traversed browser, API Gateway, the VPC Lambda and S3, then became the primary photo on Save Changes. Removing it detached the association. Original pool restored afterward.
 - The first hosted upload timed out because Lambda egress lacked S3 access. The restricted prefix-list rule resolved it, and the repeated browser test passed.
-- The deployed cleanup handler ran successfully with zero eligible records. Retention-based deletion still needs elapsed-time or backdated fixture verification.
+- The deployed cleanup handler ran successfully with zero eligible records, then with backdated fixtures. It removed an expired unreferenced upload and retained a fixture referencing an assigned image. The remaining fixture was removed manually and the original photo association preserved.
 
 ## Rollback
 
@@ -56,3 +56,9 @@ Prior catalog and checkout packages are saved in the local temporary burgerlab-m
 Previous code does not understand separate dimensions or uploaded image origins. It may show combined VariantName labels and placeholders for uploaded photos. Use the current menu as a reference when reverting primary photos to retained bundled assets. Reconcile catalog changes before re-enabling old writers.
 
 The current implementation does not add product creation, variant archival, calorie calculation, customer nutrition display, or variation-specific modification rules. Staff can create size/type definitions and explicit sellable combinations for existing products.
+
+## Completion
+
+Amplify job 28 deployed the feature and job 29 deployed the final photo-control polish, thumbnails and revision correction. Both succeeded on database-implementation. The matching catalog, checkout and cleanup Lambda packages reported successful updates.
+
+A final hosted test created a variation and sellable configuration, verified it saved unavailable, and selected Large Fries in customer customization. Temporary configurations and definitions were removed and original data restored. Size definition reordering was verified to preserve public_catalog. Temporary employee records, upload objects and Cognito login were removed. The two pre-existing untracked handoff documents were preserved.

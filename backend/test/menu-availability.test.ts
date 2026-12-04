@@ -32,3 +32,20 @@ test('manager rejects the incompatible recipe before writing',async()=>{
   await assert.rejects(saveProduct(db,{version:'6',presentationVersion:'1',imageId:null,product:{...catalog.products[0],status:'Active'},variants:[{...variant,recipe:[{...recipe,ingredientId:2}]}],rules:[rule]}),/Patty/)
   assert.ok(rolledBack)
 })
+
+test('size and variation identities preserve the selected configuration recipe and price',()=>{
+ const selected=parseCatalog({...catalog,
+ sizes:[{menuItemId:1,sizeId:10,name:'Small'},{menuItemId:1,sizeId:11,name:'Large'}],
+ variations:[{menuItemId:1,variationId:20,name:'Vanilla'},{menuItemId:1,variationId:21,name:'Chocolate'}],
+ variants:[{...variant,sizeId:10,variationId:20},{...variant,variantId:2,sizeId:11,variationId:21,name:'Large / Chocolate',price:'8.99',isDefault:0}],
+ recipes:[recipe,{...recipe,variantId:2,quantityRequired:'2.000'}]
+ }).items[0]
+ assert.deepEqual(selected.sizeChoices?.map(s=>s.name),['Small','Large'])
+ assert.deepEqual(selected.variationChoices?.map(s=>s.name),['Vanilla','Chocolate'])
+ const large=selected.variants?.find(v=>v.variantId==='2')
+ assert.equal(large?.sizeId,11);assert.equal(large?.variationId,21);assert.equal(large?.price,8.99)
+})
+test('fractional modification limits are rejected before database work',async()=>{
+ const db={} as PoolConnection
+ await assert.rejects(saveProduct(db,{version:'6',imageId:null,product:{...catalog.products[0],status:'Active'},variants:[{...variant,recipe:[recipe]}],rules:[{...rule,maxFinalQty:'1.500'}]}),/limits/)
+})
