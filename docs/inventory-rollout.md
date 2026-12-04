@@ -10,4 +10,8 @@ Verification before rollout: 49 backend tests, frontend and backend builds, fron
 
 Rollback: backend/dist/inventory-rollback/checkout-api.zip holds the previous live package. Restore the previous web release and backend together if needed; the new client relies on the new backend response and Correction contract. Existing ledger entries remain valid signed movements.
 
-Deployment verification is pending.
+Deployment completed: checkout Lambda reported Successful with package SHA-256 PX0lGNZlS9XLXKoE1kDeth53/i9Ee+Ahc2p/hy7kyHM=. Amplify job 30 built, deployed, and verified commit 4b75b6e successfully on database-implementation.
+
+Read-only direct Lambda invocations using an existing manager mapping returned 200 for default paging, page 2, name sorting, method sorting, and employee/customer filters, and 400 for an unsupported page size. The default response contained 25 of 118 movements and 17 ingredient balances at verification time. No stock writes were performed. The private temporary S3 deployment object was removed.
+
+A fresh hosted browser loaded /assets/index-vs4cTHSH.js with the new inventory UI, rendered all six customer menu cards without page errors, and redirected anonymous inventory access to Staff sign-in. Interactive signed-in hosted inventory acceptance and a live correction write were not exercised; the correction transaction and UI behavior were covered by the automated tests and browser fixtures recorded above. Main was not changed.
