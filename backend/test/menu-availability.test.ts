@@ -28,7 +28,7 @@ test('stock changes independently of the cached catalog, manual pauses persist a
 })
 test('manager rejects the incompatible recipe before writing',async()=>{
   let rolledBack=false
-  const db={beginTransaction:async()=>{},rollback:async()=>{rolledBack=true},query:async(sql:string)=>sql.includes('CATALOG_VERSION')?[[{version:'6'}]]:[catalog.ingredients]} as unknown as PoolConnection
-  await assert.rejects(saveProduct(db,{version:'6',product:{...catalog.products[0],status:'Active'},variants:[{...variant,recipe:[{...recipe,ingredientId:2}]}],rules:[rule]}),/Patty/)
+  const db={beginTransaction:async()=>{},rollback:async()=>{rolledBack=true},query:async(sql:string)=>sql.includes('CATALOG_VERSION')?[[{CatalogKey:'public_catalog',version:'6'},{CatalogKey:'menu_presentation',version:'1'}]]:[catalog.ingredients]} as unknown as PoolConnection
+  await assert.rejects(saveProduct(db,{version:'6',presentationVersion:'1',imageId:null,product:{...catalog.products[0],status:'Active'},variants:[{...variant,recipe:[{...recipe,ingredientId:2}]}],rules:[rule]}),/Patty/)
   assert.ok(rolledBack)
 })

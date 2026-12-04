@@ -2,7 +2,7 @@ import { apiFetch } from '../lib/api-fetch'
 import { parseCatalog } from '../data/catalog'
 
 export async function loadPublicCatalog(base: string, signal: AbortSignal) {
-  const key = `burgerlab:public_catalog:1:${base}`
+  const key = `burgerlab:public_catalog:2:${base}`
   const options = { signal, cache: 'no-store', credentials: 'omit' } as const
   async function status() {
     const response = await apiFetch(base+'/api/catalog/version',options)
@@ -18,14 +18,14 @@ export async function loadPublicCatalog(base: string, signal: AbortSignal) {
     const raw = localStorage.getItem(key)
     if (raw) {
       const cached = parseCatalog(JSON.parse(raw),current.outOfStock)
-      if (cached.version===current.catalogVersion) return cached
+      if (cached.version===current.catalogVersion && cached.presentationVersion===current.presentationVersion) return cached
     }
   } catch { /* Ignore inaccessible or malformed browser storage. */ }
   const response = await apiFetch(base+'/api/catalog',options)
   if (!response.ok) throw new Error('Catalog unavailable')
   const payload = await response.json()
-  if (payload.catalogVersion!==current.catalogVersion) current = await status()
-  if (payload.catalogVersion!==current.catalogVersion) throw new Error('Catalog changed during refresh')
+  if (payload.catalogVersion!==current.catalogVersion || payload.presentationVersion!==current.presentationVersion) current = await status()
+  if (payload.catalogVersion!==current.catalogVersion || payload.presentationVersion!==current.presentationVersion) throw new Error('Catalog changed during refresh')
   const catalog = parseCatalog(payload,current.outOfStock)
   signal.throwIfAborted()
   try { localStorage.setItem(key,JSON.stringify(payload)) } catch { /* Storage is optional. */ }

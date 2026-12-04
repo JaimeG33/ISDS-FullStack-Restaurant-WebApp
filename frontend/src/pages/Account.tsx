@@ -1,3 +1,4 @@
+import {clearManager} from '../state/manager-cache'
 import { liveKitchen } from './staff/ActiveOrders'
 import { useEffect, useState, type FormEvent } from 'react'
 import { AccountApiError } from '../auth/AccountApiError'
@@ -222,6 +223,7 @@ function DemoStaffAccess() {
     setBusy(true)
     setError('')
     try {
+      clearManager(accountRequest)
       const result = await accountRequest<{ role: DemoRole }>('/api/account/staff-role', {
         method: 'POST', body: JSON.stringify({ role: next }),
       })

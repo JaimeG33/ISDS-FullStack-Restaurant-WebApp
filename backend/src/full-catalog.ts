@@ -2,7 +2,9 @@ import type { PoolConnection, RowDataPacket } from 'mysql2/promise'
 
 // Identifiers are copied from the captured live catalog DDL. No writes or private tables.
 export const catalogQueries = {
-  products: "SELECT MenuItemID AS menuItemId, Name AS name, Description AS description, Category AS category, Status AS status FROM MENU_ITEM WHERE Status = 'Active' ORDER BY MenuItemID",
+  products: "SELECT MenuItemID AS menuItemId, Name AS name, Description AS description, Category AS category, DisplayOrder AS displayOrder, Status AS status FROM MENU_ITEM WHERE Status = 'Active' ORDER BY DisplayOrder,MenuItemID",
+  categories:'SELECT CategoryID id,CategoryName name FROM MENU_CATEGORY WHERE IsActive=1 ORDER BY DisplayOrder,CategoryID',
+  memberships:'SELECT MenuItemID menuItemId,CategoryID categoryId,DisplayOrder displayOrder FROM MENU_ITEM_CATEGORY ORDER BY DisplayOrder,MenuItemID',
   variants: 'SELECT VariantID AS variantId, MenuItemID AS menuItemId, VariantName AS name, CAST(Price AS CHAR) AS price, BasePrepSeconds AS basePrepSeconds, IsDefault AS isDefault, IsAvailable AS isAvailable, DisplayOrder AS displayOrder FROM MENU_ITEM_VARIANT ORDER BY MenuItemID, DisplayOrder, VariantID',
   ingredients: 'SELECT IngredientID AS ingredientId, Name AS name, UsageUnit AS usageUnit, AllergenInfo AS allergenInfo, IsActive AS isActive FROM INGREDIENT ORDER BY IngredientID',
   recipes: 'SELECT RecipeIngredientID AS recipeIngredientId, VariantID AS variantId, IngredientID AS ingredientId, CAST(QuantityRequired AS CHAR) AS quantityRequired FROM RECIPE_INGREDIENT ORDER BY VariantID, IngredientID, RecipeIngredientID',
@@ -17,7 +19,7 @@ export async function queryFullCatalog(connection: PoolConnection) {
   await connection.query('START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY')
   try {
     const [versions] = await connection.query<RowDataPacket[]>({
-      sql: 'SELECT CAST(Version AS CHAR) AS version FROM CATALOG_VERSION WHERE CatalogKey = ?',
+      sql: "SELECT (SELECT CAST(Version AS CHAR) FROM CATALOG_VERSION WHERE CatalogKey='menu_presentation') presentationVersion, CAST(Version AS CHAR) AS version FROM CATALOG_VERSION WHERE CatalogKey = ?",
       values: ['public_catalog'], timeout: 5000,
     })
     if (versions.length !== 1 || !/^\d+$/.test(versions[0].version)) throw new Error('Invalid catalog version')
@@ -33,8 +35,10 @@ export async function queryFullCatalog(connection: PoolConnection) {
     data.recipes = data.recipes.filter(row => variants.has(row.variantId))
     data.modifications = data.modifications.filter(row => products.has(row.menuItemId))
     data.productImages = data.productImages.filter(row => products.has(row.menuItemId))
+    data.memberships=data.memberships.filter(m=>products.has(m.menuItemId)&&data.categories.some(c=>c.id===m.categoryId))
+    data.categories=data.categories.filter(c=>data.memberships.some(m=>m.categoryId===c.id))
     await connection.commit()
-    return { formatVersion: 1, catalogKey: 'public_catalog', catalogVersion: String(versions[0].version), ...data }
+    return { presentationVersion:versions[0].presentationVersion, formatVersion: 1, catalogKey: 'public_catalog', catalogVersion: String(versions[0].version), ...data }
   } catch (error) {
     await connection.rollback().catch(() => undefined)
     throw error

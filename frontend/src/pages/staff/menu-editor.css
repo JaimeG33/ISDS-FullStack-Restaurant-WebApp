@@ -1,0 +1,98 @@
+.alter fieldset {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.alter .bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 16px 0;
+}
+.alter button:not(.add-btn, .btn) {
+  background: white;
+  color: #153056;
+  border: 1px solid #b6c6dc;
+  border-radius: 12px;
+  padding: 10px 16px;
+}
+.alter button[aria-pressed='true']:not(.add-btn) {
+  background: #175adc;
+  color: white;
+}
+.alter button:disabled {
+  opacity: 0.45;
+}
+.alter .menu-card {
+  cursor: pointer;
+  background: white;
+}
+.alter [draggable] {
+  cursor: grab;
+  font-size: 28px;
+}
+.alter .menu-card__foot input {
+  width: 78px;
+}
+.alter dialog {
+  width: min(920px, 95vw);
+  max-height: 92dvh;
+  border: none;
+  border-radius: 20px;
+  color: #10294b;
+  padding: 32px;
+}
+.alter dialog::backdrop {
+  background: #071d39aa;
+}
+.alter .pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin: 18px 0;
+}
+.alter .heroEdit {
+  width: 100%;
+  aspect-ratio: 1.6;
+  object-fit: cover;
+  border-radius: 14px;
+}
+.alter dialog label {
+  display: block;
+  margin: 10px 0;
+}
+.alter
+  dialog
+  :is(select, textarea, input:not([type='checkbox'], [type='radio'])) {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  padding: 9px;
+  border: 1px solid #99aec8;
+  border-radius: 8px;
+}
+.alter .exit {
+  float: right;
+}
+.alter .pair {
+  clear: both;
+}
+.alter [role='alert'] {
+  color: #99251b;
+  background: #fff1ec;
+  padding: 12px;
+}
+@media (max-width: 650px) {
+  .alter .pair {
+    grid-template-columns: 1fr;
+  }
+  .alter dialog {
+    width: 100vw;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    border-radius: 0;
+    padding: 16px;
+  }
+}

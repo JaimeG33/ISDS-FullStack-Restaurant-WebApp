@@ -1,5 +1,5 @@
 import type { PoolConnection, RowDataPacket } from 'mysql2/promise'
-import { managerCatalog, saveProduct } from './manager-catalog.js'
+import { readMenu, arrange, saveProduct } from './manager-catalog.js'
 import { adjustInventory, inventory, ManagerConflict, ManagerInputError } from './manager-inventory.js'
 
 const businessDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit' })
@@ -61,13 +61,16 @@ export async function managerRequest(connection: PoolConnection, subject: string
   if (employees.length !== 1 || employee.role !== 'Manager') return [403,{ message:'Manager access is required.' }] as const
   try {
     if (method === 'GET' && path === '/api/manager/session') return [200,{ employee }] as const
-    if (method === 'GET' && path === '/api/manager/menu') return [200,{ employee, ...(await managerCatalog(connection)) }] as const
+    const key=path.startsWith('/api/manager/menu/')?path.slice('/api/manager/menu/'.length):''
+    const item=/^items\/([1-9]\d*)$/.exec(key)
+    if(method==='GET'&&(item||['overview','images','ingredients'].includes(key)))return [200,await readMenu(connection,key)] as const
     if (method === 'GET' && path === '/api/manager/inventory') return [200,{ employee, ...(await inventory(connection)) }] as const
     if (method !== 'POST') return [404,{ message:'Route not found.' }] as const
     let input
     try { input = JSON.parse(raw ?? '') } catch { throw new ManagerInputError('Invalid request.') }
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new ManagerInputError('Invalid request.')
-    if (path === '/api/manager/menu') return [200,await saveProduct(connection,input)] as const
+    if(key==='order'||key==='categories')return [200,await arrange(connection,key,input)] as const
+    if(item&&Number(item[1])===(input.product as {menuItemId?:number})?.menuItemId)return [200,await saveProduct(connection,input)] as const
     if (path === '/api/manager/inventory') return [200,await adjustInventory(connection,employee.EmployeeID,input)] as const
     if (path === '/api/manager/sales') return [200,{ employee, ...(await sales(connection,input)) }] as const
     return [404,{ message:'Route not found.' }] as const

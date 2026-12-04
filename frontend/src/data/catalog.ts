@@ -1,7 +1,7 @@
 import { archivedOrder } from './recipe-check.js'
 import type { MenuItem } from './menu.js'
 type Row = Record<string, unknown>
-export interface Catalog { version: string; items: MenuItem[]; hero: string }
+export interface Catalog { presentationVersion?:string; categories:{id:number;name:string}[]; memberships:{menuItemId:number;categoryId:number}[]; version: string; items: MenuItem[]; hero: string }
 const number = (value: unknown) => {
   const n = Number(value)
   if (!Number.isFinite(n)) throw new Error('Invalid number')
@@ -81,5 +81,5 @@ export function parseCatalog(input: unknown, shortages:number[] = []): Catalog {
       return { ...base, soldOut: true, configurationError: 'This item is temporarily unavailable.' }
     }
   })
-  return { version: data.catalogVersion, items, hero: image(rows('uiImages').find(row => row.imageRole === 'home_hero')?.imageId) }
+  return { presentationVersion:data.presentationVersion as string, categories:(data.categories??[]) as Catalog["categories"], memberships:(data.memberships??[]) as Catalog["memberships"],version: data.catalogVersion, items, hero: image(rows('uiImages').find(row => row.imageRole === 'home_hero')?.imageId) }
 }
