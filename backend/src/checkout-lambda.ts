@@ -16,3 +16,9 @@ export const handler: APIGatewayProxyHandlerV2 = async (event, context) => {
     accessToken: event.headers['x-order-access'],
   })
 }
+
+export const cleanup=async()=>{
+ const connection=await getCheckoutConnection()
+ try{return await (await import('./menu-media.js')).cleanupMedia(connection)}
+ finally{connection.release()}
+}

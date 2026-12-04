@@ -19,6 +19,7 @@ await build({
   bundle: true,
 })
 await build({
+  external:['sharp'],
   entryPoints: ['src/checkout-lambda.ts'],
   outfile: 'dist/checkout-lambda.cjs',
   platform: 'node',

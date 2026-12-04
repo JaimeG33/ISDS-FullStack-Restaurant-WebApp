@@ -11,19 +11,40 @@ export function CustomizeModal() {
   const { data } = useCatalog()
   const { customize, closeCustomize, cart } = useStore()
   if (!customize) return null
-  const item = data?.items.find(item => item.id === customize.itemId)
+  const item = data?.items.find((item) => item.id === customize.itemId)
   if (!item || item.soldOut) return null
-  const existing = customize.lineKey ? cart.find((l) => l.key === customize.lineKey) : undefined
+  const existing = customize.lineKey
+    ? cart.find((l) => l.key === customize.lineKey)
+    : undefined
   // key forces a fresh form each time the modal opens for a different item/line
-  return <ModalBody key={`${item.id}-${customize.lineKey ?? 'new'}`} item={item} existing={existing} onClose={closeCustomize} />
+  return (
+    <ModalBody
+      key={`${item.id}-${customize.lineKey ?? 'new'}`}
+      item={item}
+      existing={existing}
+      onClose={closeCustomize}
+    />
+  )
 }
 
-function ModalBody({ item: product, existing, onClose }: { item: MenuItem; existing?: CartLine; onClose: () => void }) {
+function ModalBody({
+  item: product,
+  existing,
+  onClose,
+}: {
+  item: MenuItem
+  existing?: CartLine
+  onClose: () => void
+}) {
   const { addLine, replaceLine } = useStore()
   const [removed, setRemoved] = useState<string[]>(existing?.removed ?? [])
-  const [extras, setExtras] = useState<Record<string, number>>(existing?.extras ?? {})
-  const [size, setSize] = useState<CartLine['size']>(existing?.size ?? product.defaultVariantId)
-  const item = product.variants?.find(v => v.variantId === size) ?? product
+  const [extras, setExtras] = useState<Record<string, number>>(
+    existing?.extras ?? {},
+  )
+  const [size, setSize] = useState<CartLine['size']>(
+    existing?.size ?? product.defaultVariantId,
+  )
+  const item = product.variants?.find((v) => v.variantId === size) ?? product
   const [qty, setQty] = useState(existing?.qty ?? 1)
   const dialogRef = useRef<HTMLDivElement>(null)
 
@@ -39,15 +60,29 @@ function ModalBody({ item: product, existing, onClose }: { item: MenuItem; exist
   }, [onClose])
 
   const ingredientDeltas: Record<string, string> = {}
-  for (const option of item.removables ?? []) if (removed.includes(option.id)) ingredientDeltas[option.id] = (-(option.quantity ?? 0)).toFixed(3)
-  for (const [id, amount] of Object.entries(extras)) if (amount > 0 && !removed.includes(id)) ingredientDeltas[id] = amount.toFixed(3)
-  const line = { itemId: item.id, removed, extras, size, snapshot: item, catalogVersion: item.catalogVersion, ingredientDeltas }
+  for (const option of item.removables ?? [])
+    if (removed.includes(option.id))
+      ingredientDeltas[option.id] = (-(option.quantity ?? 0)).toFixed(3)
+  for (const [id, amount] of Object.entries(extras))
+    if (amount > 0 && !removed.includes(id))
+      ingredientDeltas[id] = amount.toFixed(3)
+  const line = {
+    itemId: item.id,
+    removed,
+    extras,
+    size,
+    snapshot: item,
+    catalogVersion: item.catalogVersion,
+    ingredientDeltas,
+  }
   const each = unitPrice(line)
   const seconds = unitSeconds(line)
 
   const toggleRemoved = (id: string, on: boolean) => {
-    setRemoved((r) => (on ? r.filter((x) => x !== id) : [...r.filter(x => x !== id), id]))
-    setExtras(e => ({ ...e, [id]: 0 }))
+    setRemoved((r) =>
+      on ? r.filter((x) => x !== id) : [...r.filter((x) => x !== id), id],
+    )
+    setExtras((e) => ({ ...e, [id]: 0 }))
   }
 
   const issue = cartIssue({ ...line, key: 'editing', qty }, [product])
@@ -59,10 +94,28 @@ function ModalBody({ item: product, existing, onClose }: { item: MenuItem; exist
   }
 
   return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabIndex={-1} ref={dialogRef}>
+    <div
+      className="modal-backdrop"
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div
+        className="modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="modal-title"
+        tabIndex={-1}
+        ref={dialogRef}
+      >
         <aside className="modal__item">
-          <img onError={e => { e.currentTarget.onerror = null; e.currentTarget.src = '/images/placeholder.svg' }} className="modal__photo" src={item.photo} alt={item.name} />
+          <img
+            onError={(e) => {
+              e.currentTarget.onerror = null
+              e.currentTarget.src = '/images/placeholder.svg'
+            }}
+            className="modal__photo"
+            src={item.photo}
+            alt={item.name}
+          />
           {item.allergens.length > 0 && (
             <div className="stack-8">
               <p className="eyebrow">Allergens</p>
@@ -101,7 +154,11 @@ function ModalBody({ item: product, existing, onClose }: { item: MenuItem; exist
             <hr />
             <div className="math__row math__row--total">
               <span>This item</span>
-              <span>{seconds === 0 ? 'Instant' : `~${Math.round((seconds / 60) * 2) / 2} min`}</span>
+              <span>
+                {seconds === 0
+                  ? 'Instant'
+                  : `~${Math.round((seconds / 60) * 2) / 2} min`}
+              </span>
             </div>
           </div>
         </aside>
@@ -114,33 +171,95 @@ function ModalBody({ item: product, existing, onClose }: { item: MenuItem; exist
               </h2>
               <p className="muted">{item.description}</p>
             </div>
-            <button type="button" className="modal__close" onClick={onClose} aria-label="Close">
+            <button
+              type="button"
+              className="modal__close"
+              onClick={onClose}
+              aria-label="Close"
+            >
               ×
             </button>
           </div>
 
-          {product.sizes && (
-            <section className="stack-8">
-              <div className="option-head">
-                <p className="eyebrow">Size</p>
-              </div>
-              <div className="size-grid" role="radiogroup" aria-label="Size">
+          {product.sizeChoices?.length || product.variationChoices?.length ? (
+            <>
+              {(['sizeId', 'variationId'] as const).map((key) => {
+                const labels =
+                  key === 'sizeId'
+                    ? product.sizeChoices
+                    : product.variationChoices
+                if (!labels?.length) return null
+                const other = key === 'sizeId' ? 'variationId' : 'sizeId'
+                const choices = [
+                  ...(product.variants?.some((v) => v[key] == null)
+                    ? [{ id: 0, name: 'Standard' }]
+                    : []),
+                  ...labels,
+                ]
+                return (
+                  <section className="stack-8" key={key}>
+                    <p className="eyebrow">
+                      {key === 'sizeId' ? 'Size' : 'Variation'}
+                    </p>
+                    <div
+                      className="size-grid"
+                      role="radiogroup"
+                      aria-label={key === 'sizeId' ? 'Size' : 'Variation'}
+                    >
+                      {choices.map((choice) => {
+                        const matches =
+                          product.variants?.filter(
+                            (v) => (v[key] ?? 0) === choice.id && !v.soldOut,
+                          ) ?? []
+                        return (
+                          <button
+                            type="button"
+                            role="radio"
+                            aria-checked={(item[key] ?? 0) === choice.id}
+                            className="option option--size"
+                            disabled={!matches.length}
+                            key={choice.id}
+                            onClick={() => {
+                              const target =
+                                matches.find(
+                                  (v) => (v[other] ?? 0) === (item[other] ?? 0),
+                                ) ?? matches[0]
+                              if (target) {
+                                setSize(target.variantId)
+                                setRemoved([])
+                                setExtras({})
+                              }
+                            }}
+                          >
+                            <strong>{choice.name}</strong>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </section>
+                )
+              })}
+            </>
+          ) : (
+            product.sizes && (
+              <section>
+                <p className="eyebrow">Configuration</p>
                 {product.sizes.map((s) => (
                   <button
-                    key={s.id}
                     type="button"
-                    role="radio"
-                    aria-checked={size === s.id}
-                    className="option option--size"
                     disabled={s.available === false}
-                    onClick={() => setSize(s.id)}
+                    key={s.id}
+                    onClick={() => {
+                      setSize(s.id)
+                      setRemoved([])
+                      setExtras({})
+                    }}
                   >
-                    <strong>{s.name}</strong>
-                    <span className="muted">{money(s.price)}</span>
+                    {s.name} {money(s.price)}
                   </button>
                 ))}
-              </div>
-            </section>
+              </section>
+            )
           )}
 
           {!!item.removables?.length && (
@@ -152,12 +271,19 @@ function ModalBody({ item: product, existing, onClose }: { item: MenuItem; exist
               {item.removables.map((r) => {
                 const on = !removed.includes(r.id)
                 return (
-                  <div key={r.id} className={`option${on ? '' : ' option--off'}`}>
+                  <div
+                    key={r.id}
+                    className={`option${on ? '' : ' option--off'}`}
+                  >
                     <div className="option__text">
                       <strong>{r.name}</strong>
                       <span>{on ? r.amount : 'Removed · no charge'}</span>
                     </div>
-                    <Toggle on={on} onChange={(v) => toggleRemoved(r.id, v)} label={r.name} />
+                    <Toggle
+                      on={on}
+                      onChange={(v) => toggleRemoved(r.id, v)}
+                      label={r.name}
+                    />
                   </div>
                 )
               })}
@@ -190,8 +316,18 @@ function ModalBody({ item: product, existing, onClose }: { item: MenuItem; exist
           )}
 
           <div className="modal__footer">
-            <Stepper label="items" value={qty} min={1} max={20} onChange={setQty} />
-            {issue && <p className="field__error" role="alert">{issue}</p>}
+            <Stepper
+              label="items"
+              value={qty}
+              min={1}
+              max={20}
+              onChange={setQty}
+            />
+            {issue && (
+              <p className="field__error" role="alert">
+                {issue}
+              </p>
+            )}
             <Button block onClick={save} disabled={!!issue}>
               {existing ? 'Update item' : 'Add to cart'} · {money(each * qty)}
             </Button>

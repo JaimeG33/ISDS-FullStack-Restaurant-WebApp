@@ -1,3 +1,4 @@
+import {mediaRequest} from './menu-media.js'
 import type { PoolConnection, RowDataPacket } from 'mysql2/promise'
 import { readMenu, arrange, saveProduct } from './manager-catalog.js'
 import { adjustInventory, inventory, ManagerConflict, ManagerInputError } from './manager-inventory.js'
@@ -69,8 +70,9 @@ export async function managerRequest(connection: PoolConnection, subject: string
     let input
     try { input = JSON.parse(raw ?? '') } catch { throw new ManagerInputError('Invalid request.') }
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new ManagerInputError('Invalid request.')
+    if(key==='uploads'||key==='uploads/finalize')return [200,await mediaRequest(connection,employee.EmployeeID,key,input)] as const
     if(key==='order'||key==='categories')return [200,await arrange(connection,key,input)] as const
-    if(item&&Number(item[1])===(input.product as {menuItemId?:number})?.menuItemId)return [200,await saveProduct(connection,input)] as const
+    if(item&&Number(item[1])===(input.product as {menuItemId?:number})?.menuItemId)return [200,await saveProduct(connection,{...input,actorEmployeeId:employee.EmployeeID})] as const
     if (path === '/api/manager/inventory') return [200,await adjustInventory(connection,employee.EmployeeID,input)] as const
     if (path === '/api/manager/sales') return [200,{ employee, ...(await sales(connection,input)) }] as const
     return [404,{ message:'Route not found.' }] as const

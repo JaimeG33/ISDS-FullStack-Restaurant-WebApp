@@ -1,3 +1,6 @@
+import { MenuPhotos } from './MenuPhotos'
+import { MenuOptions } from './MenuOptions'
+import { MenuIngredients } from './MenuIngredients'
 import { MenuPhoto, MenuTitle } from '../../components/MenuCardContent'
 import { useAuth } from '../../auth/AuthProvider'
 import { cachedValue } from '../../state/manager-cache'
@@ -13,7 +16,11 @@ type Product = {
   status: string
 }
 type Recipe = { ingredientId: number; quantityRequired: string }
-type Variant = {
+export type Variant = {
+  sizeId?: number | null
+  variationId?: number | null
+  calories?: number | null
+  optionDescription?: string | null
   archived?: boolean
   displayOrder?: number
   variantId?: number
@@ -25,7 +32,7 @@ type Variant = {
   isAvailable: boolean | number
   recipe: Recipe[]
 }
-type Rule = {
+export type Rule = {
   menuItemId?: number
   ingredientId: number
   minFinalQty: string
@@ -38,7 +45,9 @@ type Rule = {
   canAdd: boolean | number
   canRemove: boolean | number
 }
-type Catalog = {
+export type Catalog = {
+  sizes: { sizeId: number; name: string }[]
+  variations: { variationId: number; name: string }[]
   version: string
   presentationVersion: string
   products: Product[]
@@ -52,10 +61,18 @@ type Catalog = {
     name: string
     usageUnit: string
   }[]
-  images: { imageId: number; altText: string | null; assetPath: string }[]
+  images: {
+    imageId: number
+    altText: string | null
+    assetPath: string
+    preview?: string
+  }[]
   productImages: { menuItemId: number; imageId: number; isPrimary: number }[]
 }
-type Draft = {
+export type Draft = {
+  sizes: Catalog['sizes']
+  variations: Catalog['variations']
+  imageIds: number[]
   categoryIds: number[]
   primary: number
   product: Product
@@ -63,22 +80,8 @@ type Draft = {
   rules: Rule[]
   imageId: number | null
 }
-const newRule = (): Rule => ({
-  ingredientId: 0,
-  minFinalQty: '0',
-  maxFinalQty: '0',
-  addPricePerUnit: '0',
-  removePricePerUnit: '0',
-  addedPrepSecPerUnit: 0,
-  removedPrepSecPerUnit: 0,
-  isAvailable: false,
-  canAdd: false,
-  canRemove: false,
-})
 const replace = <T,>(rows: T[], index: number, value: T) =>
   rows.map((row, i) => (i === index ? value : row))
-const remove = <T,>(rows: T[], index: number) =>
-  rows.filter((_, i) => i !== index)
 const checked = (value: boolean | number) => value === true || value === 1
 
 import './menu-editor.css'
@@ -110,7 +113,6 @@ const move = <T,>(list: T[], from: number, to: number) => {
   copy.splice(to, 0, ...copy.splice(from, 1))
   return copy
 }
-const fallback = '/images/placeholder.svg'
 export function ManagerMenu({ request }: { request: ManagerRequest }) {
   const { accountRequest } = useAuth()
   const [view, setView] = useState<Overview | undefined>(() =>
@@ -122,7 +124,6 @@ export function ManagerMenu({ request }: { request: ManagerRequest }) {
     [draft, updateDraft] = useState<Draft>(),
     [dirty, mark] = useState(false)
   const [tab, show] = useState(0),
-    [size, choose] = useState(0),
     [error, setError] = useState(''),
     [busy, lock] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
@@ -215,8 +216,10 @@ export function ManagerMenu({ request }: { request: ManagerRequest }) {
       if (!d.products.length) throw Error('Product unavailable.')
       setCatalog({ ...d, ...stock })
       show(0)
-      choose(0)
       updateDraft({
+        sizes: d.sizes,
+        variations: d.variations,
+        imageIds: d.productImages.map((i) => i.imageId),
         product: {
           ...d.products[0],
           description: d.products[0].description ?? '',
@@ -256,20 +259,6 @@ export function ManagerMenu({ request }: { request: ManagerRequest }) {
   }
   const reposition = (from: number, to: number) =>
     order({ ...orders, [filter]: move(ids, from, to) })
-  const ingredientSelect = (value: number, update: (id: number) => void) => (
-    <select
-      required
-      value={value || ''}
-      onChange={(e) => update(Number(e.target.value))}
-    >
-      <option value="">Choose an ingredient</option>
-      {catalog?.ingredients.map((i) => (
-        <option key={i.ingredientId} value={i.ingredientId}>
-          {i.name} ({i.usageUnit})
-        </option>
-      ))}
-    </select>
-  )
   const alert = error && <p role="alert">{error}</p>
   return (
     <div className="alter">
@@ -550,48 +539,29 @@ export function ManagerMenu({ request }: { request: ManagerRequest }) {
                 ×
               </button>
               <div className="pair">
-                <div>
-                  <img
-                    className="heroEdit"
-                    alt=""
-                    src={
-                      catalog.images.find((i) => i.imageId === draft.imageId)
-                        ?.assetPath ?? fallback
-                    }
-                  />
-                  <button
-                    type="button"
-                    onClick={() =>
-                      run(async () =>
-                        setCatalog({
-                          ...catalog,
-                          ...(await request<Pick<Catalog, 'images'>>(
-                            'menu/images',
-                          )),
-                        }),
-                      )
-                    }
-                  >
-                    Browse existing photos
-                  </button>
-                  <select
-                    aria-label="Primary photo"
-                    value={draft.imageId ?? ''}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        imageId: Number(e.target.value) || null,
+                <MenuPhotos
+                  item={draft.product.menuItemId!}
+                  photos={catalog.images}
+                  pool={draft.imageIds}
+                  primary={draft.imageId}
+                  request={request}
+                  busy={busy}
+                  onBusy={lock}
+                  onError={setError}
+                  change={(imageIds, imageId, photo) => {
+                    if (photo)
+                      setCatalog({
+                        ...catalog,
+                        images: [
+                          ...catalog.images.filter(
+                            (i) => i.imageId !== photo.imageId,
+                          ),
+                          photo,
+                        ],
                       })
-                    }
-                  >
-                    <option value="">No photo</option>
-                    {catalog.images.map((i) => (
-                      <option key={i.imageId} value={i.imageId}>
-                        {i.altText || i.assetPath}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                    setDraft({ ...draft, imageIds, imageId })
+                  }}
+                />
                 <div>
                   <label>
                     Item name
@@ -685,7 +655,7 @@ export function ManagerMenu({ request }: { request: ManagerRequest }) {
               <h3>Sizes and prices</h3>
               <div className="bar">
                 {draft.variants.map((v, i) => (
-                  <label key={v.variantId}>
+                  <label key={v.variantId ?? 'new' + i}>
                     {v.name} ($)
                     <input
                       required
@@ -725,6 +695,8 @@ export function ManagerMenu({ request }: { request: ManagerRequest }) {
                     <img
                       width="120"
                       src={
+                        catalog.images.find((i) => i.imageId === draft.imageId)
+                          ?.preview ??
                         catalog.images.find((i) => i.imageId === draft.imageId)
                           ?.assetPath
                       }
@@ -769,286 +741,22 @@ export function ManagerMenu({ request }: { request: ManagerRequest }) {
                   </button>
                 ))}
               </div>
-              {tab === 3 && (
-                <select
-                  aria-label="Recipe option"
-                  value={size}
-                  onChange={(e) => choose(Number(e.target.value))}
-                >
-                  {draft.variants.map((v, i) => (
-                    <option key={v.variantId} value={i}>
-                      {v.name}
-                    </option>
-                  ))}
-                </select>
+              {(tab === 0 || tab === 1) && (
+                <MenuOptions
+                  key={draft.product.menuItemId}
+                  draft={draft}
+                  change={setDraft}
+                  dimension={tab === 0 ? 'sizes' : 'variations'}
+                />
               )}
-              {draft.variants.map((v, index) => {
-                const update = (patch: Partial<Variant>) =>
-                  setDraft({
-                    ...draft,
-                    variants: replace(draft.variants, index, {
-                      ...v,
-                      ...patch,
-                    }),
-                  })
-                const { errors, shortages } = checkRecipe(
-                  v.recipe,
-                  draft.rules,
-                  catalog.ingredients,
-                )
-                return (
-                  <div key={v.variantId}>
-                    {tab === 0 && (
-                      <div className="bar">
-                        <label>
-                          Option name
-                          <input
-                            required
-                            maxLength={50}
-                            value={v.name}
-                            onChange={(e) => update({ name: e.target.value })}
-                          />
-                        </label>
-                        {[-1, 1].map((n) => (
-                          <button
-                            type="button"
-                            key={n}
-                            disabled={!draft.variants[index + n]}
-                            onClick={() =>
-                              setDraft({
-                                ...draft,
-                                variants: move(
-                                  draft.variants,
-                                  index,
-                                  index + n,
-                                ),
-                              })
-                            }
-                          >
-                            {n < 0 ? 'Up' : 'Down'}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                    {tab === 1 && (
-                      <div className="bar">
-                        <strong>{v.name}</strong>
-                        <label>
-                          Prep seconds
-                          <input
-                            type="number"
-                            min="0"
-                            required
-                            value={v.basePrepSeconds}
-                            onChange={(e) =>
-                              update({
-                                basePrepSeconds: e.target.valueAsNumber,
-                              })
-                            }
-                          />
-                        </label>
-                        <label>
-                          <input
-                            type="checkbox"
-                            checked={checked(v.isAvailable)}
-                            onChange={(e) =>
-                              update({ isAvailable: e.target.checked })
-                            }
-                          />{' '}
-                          Enable sales
-                        </label>
-                        <label>
-                          <input
-                            type="radio"
-                            name="default"
-                            checked={checked(v.isDefault)}
-                            onChange={() =>
-                              setDraft({
-                                ...draft,
-                                variants: draft.variants.map((r, i) => ({
-                                  ...r,
-                                  isDefault: i === index,
-                                })),
-                              })
-                            }
-                          />{' '}
-                          Default
-                        </label>
-                      </div>
-                    )}
-                    {tab === 3 && index === size && (
-                      <>
-                        {v.recipe.map((r, i) => (
-                          <div className="stack-10" key={i}>
-                            <label>
-                              Ingredient{' '}
-                              {ingredientSelect(
-                                r.ingredientId,
-                                (ingredientId) =>
-                                  update({
-                                    recipe: replace(v.recipe, i, {
-                                      ...r,
-                                      ingredientId,
-                                    }),
-                                  }),
-                              )}
-                            </label>
-                            <label>
-                              Quantity per item{' '}
-                              <input
-                                required
-                                type="number"
-                                min="0.001"
-                                step="0.001"
-                                value={r.quantityRequired}
-                                onChange={(e) =>
-                                  update({
-                                    recipe: replace(v.recipe, i, {
-                                      ...r,
-                                      quantityRequired: e.target.value,
-                                    }),
-                                  })
-                                }
-                              />
-                            </label>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                update({ recipe: remove(v.recipe, i) })
-                              }
-                            >
-                              Remove ingredient
-                            </button>
-                          </div>
-                        ))}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            update({
-                              recipe: [
-                                ...v.recipe,
-                                { ingredientId: 0, quantityRequired: '1' },
-                              ],
-                            })
-                          }
-                        >
-                          Add recipe ingredient
-                        </button>
-                      </>
-                    )}
-                    {(errors.length > 0 ||
-                      shortages.length > 0 ||
-                      !checked(v.isAvailable)) && (
-                      <p>
-                        {v.name} / {!checked(v.isAvailable) && 'Sales paused. '}
-                        {errors.length > 0 &&
-                          'Standard Recipe or Allowed Modifications: ' +
-                            errors.join(' ')}{' '}
-                        {shortages.length > 0 &&
-                          'Out of stock: ' + shortages.join(' ')}
-                      </p>
-                    )}
-                  </div>
-                )
-              })}
-              {tab === 2 && (
-                <>
-                  {draft.rules.map((rule, index) => {
-                    const update = (value: Partial<Rule>) =>
-                      setDraft({
-                        ...draft,
-                        rules: replace(draft.rules, index, {
-                          ...rule,
-                          ...value,
-                        }),
-                      })
-                    return (
-                      <fieldset className="card pad-20 stack-10" key={index}>
-                        <legend>Ingredient rule</legend>
-                        <label>
-                          Ingredient{' '}
-                          {ingredientSelect(rule.ingredientId, (ingredientId) =>
-                            update({ ingredientId }),
-                          )}
-                        </label>
-                        {(
-                          [
-                            ['isAvailable', 'Available'],
-                            ['canAdd', 'Allow additions'],
-                            ['canRemove', 'Allow removals'],
-                          ] as const
-                        ).map(([key, label]) => (
-                          <label key={key}>
-                            <input
-                              type="checkbox"
-                              checked={checked(rule[key])}
-                              onChange={(e) =>
-                                update({ [key]: e.target.checked })
-                              }
-                            />{' '}
-                            {label}
-                          </label>
-                        ))}
-                        {(
-                          [
-                            ['minFinalQty', 'Minimum final quantity', '0.001'],
-                            ['maxFinalQty', 'Maximum final quantity', '0.001'],
-                            ['addPricePerUnit', 'Price per addition', '0.01'],
-                            ['removePricePerUnit', 'Price per removal', '0.01'],
-                            [
-                              'addedPrepSecPerUnit',
-                              'Seconds per addition',
-                              '1',
-                            ],
-                            [
-                              'removedPrepSecPerUnit',
-                              'Seconds per removal',
-                              '1',
-                            ],
-                          ] as const
-                        ).map(([key, label, step]) => (
-                          <label key={key}>
-                            {label}{' '}
-                            <input
-                              required
-                              type="number"
-                              min="0"
-                              step={step}
-                              value={rule[key]}
-                              onChange={(e) =>
-                                update({
-                                  [key]:
-                                    step === '1'
-                                      ? e.target.valueAsNumber
-                                      : e.target.value,
-                                })
-                              }
-                            />
-                          </label>
-                        ))}
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setDraft({
-                              ...draft,
-                              rules: remove(draft.rules, index),
-                            })
-                          }
-                        >
-                          Remove rule
-                        </button>
-                      </fieldset>
-                    )
-                  })}
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setDraft({ ...draft, rules: [...draft.rules, newRule()] })
-                    }
-                  >
-                    Add modification rule
-                  </button>
-                </>
+              {(tab === 2 || tab === 3) && (
+                <MenuIngredients
+                  key={tab}
+                  draft={draft}
+                  catalog={catalog}
+                  change={setDraft}
+                  recipe={tab === 3}
+                />
               )}
             </fieldset>
           </form>

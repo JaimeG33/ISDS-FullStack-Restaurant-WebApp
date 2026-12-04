@@ -17,7 +17,7 @@ const id = (value: unknown) => {
 }
 const text = (value: unknown) => { if (typeof value !== 'string') throw new Error('Invalid text'); return value }
 const flag = (value: unknown) => { if (value !== 0 && value !== 1) throw new Error('Invalid flag'); return value === 1 }
-export function parseCatalog(input: unknown, shortages:number[] = []): Catalog {
+export function parseCatalog(input: unknown, shortages:number[] = [], mediaOrigin?:string): Catalog {
   if (!input || typeof input !== 'object') throw new Error('Invalid catalog')
   const data = input as Record<string, unknown>
   if (data.formatVersion !== 1 || data.catalogKey !== 'public_catalog' || typeof data.catalogVersion !== 'string' || !/^\d+$/.test(data.catalogVersion)) throw new Error('Invalid version')
@@ -30,7 +30,11 @@ export function parseCatalog(input: unknown, shortages:number[] = []): Catalog {
   const image = (imageId: unknown) => {
     const asset = images.find(row => row.imageId === imageId && row.isActive === 1)
     const path = asset?.assetPath
-    return typeof path === 'string' && /^\/images\/[\w/.-]+$/.test(path) && !path.includes('..') ? path : '/images/placeholder.svg'
+    const local=typeof path==='string'&&/^\/images\/[\w/.-]+$/.test(path)&&!path.includes('..')
+    const origin=mediaOrigin
+    let remote=false
+    try{const url=new URL(String(path));remote=!!origin&&url.origin===new URL(origin).origin&&url.protocol==='https:'&&url.pathname.startsWith('/published/')}catch{/* use placeholder */}
+    return local||remote?String(path):'/images/placeholder.svg'
   }
   const items = rows('products').map(product => {
     const productId = id(product.menuItemId)
@@ -49,7 +53,7 @@ export function parseCatalog(input: unknown, shortages:number[] = []): Catalog {
           for (const row of recipe) {
             if (decimal(row.quantityRequired) <= 0 || !ingredients.some(i => i.ingredientId === row.ingredientId && i.isActive === 1)) throw new Error('Invalid ingredient')
           }
-          const item: MenuItem = { ...base, variantId, variantName: text(variant.name), price, prepSeconds: number(variant.basePrepSeconds), soldOut: !flag(variant.isAvailable) || shortages.includes(Number(variantId)), availabilityLabel: flag(variant.isAvailable) ? 'Out of stock' : 'Temporarily unavailable', removables: [], extras: [] }
+          const item: MenuItem = { ...base, sizeId:variant.sizeId as number|null, variationId:variant.variationId as number|null,variantId, variantName: text(variant.name), price, prepSeconds: number(variant.basePrepSeconds), soldOut: !flag(variant.isAvailable) || shortages.includes(Number(variantId)), availabilityLabel: flag(variant.isAvailable) ? 'Out of stock' : 'Temporarily unavailable', removables: [], extras: [] }
           for (const rule of selectedRules) {
             const ingredient = ingredients.find(row => row.ingredientId === rule.ingredientId && row.isActive === 1)
             if (!ingredient) throw new Error('Missing ingredient')
@@ -76,6 +80,8 @@ export function parseCatalog(input: unknown, shortages:number[] = []): Catalog {
       return { ...selected, price: Math.min(...pool.map(row=>row.price)), soldOut: !available.length,
         availabilityLabel: pool.some(v=>v.availabilityLabel==='Out of stock') ? 'Out of stock' : 'Temporarily unavailable',
         defaultVariantId: selected.variantId, variants: configured,
+        sizeChoices:((data.sizes??[]) as Row[]).filter(s=>s.menuItemId===product.menuItemId).map(s=>({id:s.sizeId as number,name:s.name as string})),
+        variationChoices:((data.variations??[]) as Row[]).filter(s=>s.menuItemId===product.menuItemId).map(s=>({id:s.variationId as number,name:s.name as string})),
         sizes: configured.length>1 ? configured.map(v=>({id:v.variantId!, name:v.variantName!,price:v.price,available:!v.soldOut,prepSeconds:v.prepSeconds})) : undefined }
     } catch {
       return { ...base, soldOut: true, configurationError: 'This item is temporarily unavailable.' }

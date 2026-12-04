@@ -96,3 +96,96 @@
     padding: 16px;
   }
 }
+
+.alter dialog {
+  width: min(1120px, 96vw);
+}
+.alter .field-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 20px;
+  align-items: start;
+}
+.alter .section-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin: 20px 0;
+}
+.alter .ingredient-row {
+  border: 1px solid #ccd8e7;
+  border-radius: 12px;
+  padding: 14px;
+  margin: 12px 0;
+  background: #f8faff;
+}
+.alter .ingredient-row summary {
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  align-items: center;
+  list-style: disclosure-closed;
+}
+.alter .ingredient-row[open] summary {
+  margin-bottom: 18px;
+  list-style: disclosure-open;
+}
+.alter .ingredient-choice {
+  grid-column: 1/-1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.alter .ingredient-choice label {
+  flex: 1;
+}
+.alter .photo-button {
+  display: block;
+  width: 100%;
+  padding: 0 !important;
+  border: 0 !important;
+  margin-top: 10px;
+}
+.alter .photo-picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  max-height: 320px;
+  overflow: auto;
+}
+.alter .photo-picker img {
+  width: 100%;
+  height: 100px;
+  object-fit: cover;
+}
+.alter .file-button {
+  border: 1px solid #b6c6dc;
+  border-radius: 12px;
+  padding: 10px;
+  cursor: pointer;
+}
+.alter .file-button input {
+  max-width: 210px;
+}
+.alter .btn {
+  padding: 12px 20px;
+  border-radius: 10px;
+}
+@media (max-width: 850px) {
+  .alter .field-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 650px) {
+  .alter .field-grid {
+    grid-template-columns: 1fr;
+  }
+  .alter .ingredient-choice {
+    flex-wrap: wrap;
+  }
+  .alter dialog {
+    width: 100vw;
+  }
+}

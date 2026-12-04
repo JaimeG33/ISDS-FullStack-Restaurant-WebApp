@@ -38,6 +38,10 @@ export interface Size {
 }
 
 export interface MenuItem {
+  sizeId?:number|null
+  variationId?:number|null
+  sizeChoices?:{id:number;name:string}[]
+  variationChoices?:{id:number;name:string}[]
   defaultVariantId?: string
   variantName?: string
   variantId?: string

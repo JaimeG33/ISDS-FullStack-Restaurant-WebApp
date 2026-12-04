@@ -5,11 +5,13 @@ export const catalogQueries = {
   products: "SELECT MenuItemID AS menuItemId, Name AS name, Description AS description, Category AS category, DisplayOrder AS displayOrder, Status AS status FROM MENU_ITEM WHERE Status = 'Active' ORDER BY DisplayOrder,MenuItemID",
   categories:'SELECT CategoryID id,CategoryName name FROM MENU_CATEGORY WHERE IsActive=1 ORDER BY DisplayOrder,CategoryID',
   memberships:'SELECT MenuItemID menuItemId,CategoryID categoryId,DisplayOrder displayOrder FROM MENU_ITEM_CATEGORY ORDER BY DisplayOrder,MenuItemID',
-  variants: 'SELECT VariantID AS variantId, MenuItemID AS menuItemId, VariantName AS name, CAST(Price AS CHAR) AS price, BasePrepSeconds AS basePrepSeconds, IsDefault AS isDefault, IsAvailable AS isAvailable, DisplayOrder AS displayOrder FROM MENU_ITEM_VARIANT ORDER BY MenuItemID, DisplayOrder, VariantID',
+  variants: 'SELECT VariantID AS variantId, MenuItemID AS menuItemId, VariantName AS name, CAST(Price AS CHAR) AS price, SizeID AS sizeId, VariationID AS variationId, Calories AS calories, Description AS optionDescription, BasePrepSeconds AS basePrepSeconds, IsDefault AS isDefault, IsAvailable AS isAvailable, DisplayOrder AS displayOrder FROM MENU_ITEM_VARIANT ORDER BY MenuItemID, DisplayOrder, VariantID',
+  sizes:'SELECT SizeID sizeId,MenuItemID menuItemId,SizeName name,DisplayOrder displayOrder FROM MENU_ITEM_SIZE ORDER BY MenuItemID,DisplayOrder,SizeID',
+  variations:'SELECT VariationID variationId,MenuItemID menuItemId,VariationName name,DisplayOrder displayOrder FROM MENU_ITEM_VARIATION ORDER BY MenuItemID,DisplayOrder,VariationID',
   ingredients: 'SELECT IngredientID AS ingredientId, Name AS name, UsageUnit AS usageUnit, AllergenInfo AS allergenInfo, IsActive AS isActive FROM INGREDIENT ORDER BY IngredientID',
   recipes: 'SELECT RecipeIngredientID AS recipeIngredientId, VariantID AS variantId, IngredientID AS ingredientId, CAST(QuantityRequired AS CHAR) AS quantityRequired FROM RECIPE_INGREDIENT ORDER BY VariantID, IngredientID, RecipeIngredientID',
   modifications: 'SELECT RuleID AS ruleId, MenuItemID AS menuItemId, IngredientID AS ingredientId, CanAdd AS canAdd, CanRemove AS canRemove, CAST(MinFinalQty AS CHAR) AS minFinalQty, CAST(MaxFinalQty AS CHAR) AS maxFinalQty, CAST(AddPricePerUnit AS CHAR) AS addPricePerUnit, CAST(RemovePricePerUnit AS CHAR) AS removePricePerUnit, AddedPrepSecPerUnit AS addedPrepSecPerUnit, RemovedPrepSecPerUnit AS removedPrepSecPerUnit, IsAvailable AS isAvailable FROM MENU_ITEM_ALLOWED_MODIFICATION ORDER BY MenuItemID, IngredientID, RuleID',
-  images: 'SELECT ImageID AS imageId, AssetPath AS assetPath, AltText AS altText, IsActive AS isActive FROM IMAGE_ASSET ORDER BY ImageID',
+  images: 'SELECT ImageID AS imageId, AssetPath AS assetPath, AltText AS altText, IsActive AS isActive FROM IMAGE_ASSET WHERE IsActive=1 ORDER BY ImageID',
   productImages: 'SELECT MenuItemID AS menuItemId, ImageID AS imageId, IsPrimary AS isPrimary, DisplayOrder AS displayOrder FROM MENU_ITEM_IMAGE ORDER BY MenuItemID, DisplayOrder, ImageID',
   uiImages: 'SELECT ImageRole AS imageRole, ImageID AS imageId FROM UI_IMAGE_ASSIGNMENT ORDER BY ImageRole',
 } as const
@@ -30,6 +32,8 @@ export async function queryFullCatalog(connection: PoolConnection) {
     }
     // Only expose associations belonging to public products and their variants.
     const products = new Set(data.products.map(row => row.menuItemId))
+    data.sizes = data.sizes.filter(row=>products.has(row.menuItemId))
+    data.variations = data.variations.filter(row=>products.has(row.menuItemId))
     data.variants = data.variants.filter(row => products.has(row.menuItemId))
     const variants = new Set(data.variants.map(row => row.variantId))
     data.recipes = data.recipes.filter(row => variants.has(row.variantId))

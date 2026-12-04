@@ -3,6 +3,7 @@ import {
   checkRecipe,
 } from '../../frontend/src/data/recipe-check.js'
 import type { PoolConnection, RowDataPacket } from 'mysql2/promise'
+import { commitUploadAssets } from './menu-media.js'
 import { parseCatalog } from '../../frontend/src/data/catalog.js'
 import { catalogQueries } from './full-catalog.js'
 import { ManagerConflict, ManagerInputError } from './manager-inventory.js'
@@ -51,7 +52,12 @@ async function snapshot(db: DB, item?: number) {
             : key === 'ingredients'
               ? 'IngredientID IN (SELECT IngredientID FROM RECIPE_INGREDIENT JOIN MENU_ITEM_VARIANT USING(VariantID) WHERE MenuItemID=? UNION SELECT IngredientID FROM MENU_ITEM_ALLOWED_MODIFICATION WHERE MenuItemID=?)'
               : 'MenuItemID=?'
-      sql = sql.replace(' ORDER BY', ' WHERE ' + condition + ' ORDER BY')
+      sql = sql.replace(
+        ' ORDER BY',
+        (sql.includes(' WHERE ') ? ' AND ' : ' WHERE ') +
+          condition +
+          ' ORDER BY',
+      )
     }
     data[key] = await rows(
       db,
@@ -102,6 +108,7 @@ export async function readMenu(db: DB, key: string) {
         catalogVersion: meta.version,
       },
       stock.map((x) => x.id),
+      process.env.MEDIA_ORIGIN,
     ).items.map((v, i) => ({
       id: Number(v.id),
       name: v.name,
@@ -261,7 +268,7 @@ const flag = (v: unknown) => v === true || v === 1
 const integer = (v: unknown) =>
   Number.isInteger(v) && Number(v) >= 0 && Number(v) <= 86400
 const money = (v: unknown) => /^\d{1,7}(\.\d{1,2})?$/.test(String(v))
-const qty = (v: unknown) => /^\d{1,7}(\.\d{1,3})?$/.test(String(v))
+const qty = (v: unknown) => /^(0|[1-9]\d{0,6})(\.0{1,3})?$/.test(String(v))
 const label = (v: unknown, max: number) =>
   typeof v === 'string' && v.trim().length > 0 && v.length <= max
 
@@ -370,8 +377,11 @@ export async function saveProduct(
     const db = connection,
       item = Number(p.menuItemId)
     requireValue(
-      id(item) && variants.every((v) => id(v.variantId) && !v.archived),
-      'Only existing options can be edited.',
+      id(item) &&
+        variants.every(
+          (v) => (v.variantId == null || id(v.variantId)) && !v.archived,
+        ),
+      'Select an existing product and valid configurations.',
     )
     const { data, categories, memberships } = await snapshot(db, item)
     requireValue(
@@ -385,11 +395,128 @@ export async function saveProduct(
     const old = data.products[0]
     requireValue(!!old, 'Unknown product.')
     permutation(
-      variants.map((v) => v.variantId),
+      variants.filter((v) => v.variantId != null).map((v) => v.variantId),
       data.variants
         .filter((v) => v.displayOrder !== archivedOrder)
         .map((v) => v.variantId),
     )
+    async function definitions(kind: 'sizes' | 'variations') {
+      const table = kind === 'sizes' ? 'MENU_ITEM_SIZE' : 'MENU_ITEM_VARIATION',
+        pk = kind === 'sizes' ? 'SizeID' : 'VariationID',
+        column = kind === 'sizes' ? 'SizeName' : 'VariationName',
+        field = kind === 'sizes' ? 'sizeId' : 'variationId'
+      const supplied = body[kind]
+      requireValue(
+        Array.isArray(supplied) && supplied.length <= 30,
+        'Check size and variation definitions.',
+      )
+      const seen = new Set<number>(),
+        names = new Set<string>(),
+        mapping = new Map<number, number>()
+      for (const [i, d] of supplied.entries()) {
+        requireValue(
+          d &&
+            Number.isInteger(d[field]) &&
+            d[field] !== 0 &&
+            !seen.has(d[field]) &&
+            label(d.name, 50) &&
+            !names.has(d.name.trim().toLowerCase()),
+          'Use distinct size and variation names.',
+        )
+        seen.add(d[field])
+        names.add(d.name.trim().toLowerCase())
+        if (d[field] > 0) {
+          requireValue(
+            data[kind].some((r) => r[field] === d[field]),
+            'An option belongs to a different product.',
+          )
+          await db.execute(
+            'UPDATE ' +
+              table +
+              ' SET ' +
+              column +
+              '=?,DisplayOrder=? WHERE ' +
+              pk +
+              '=? AND MenuItemID=?',
+            [d.name.trim(), i + 1, d[field], item],
+          )
+          mapping.set(d[field], d[field])
+        } else {
+          const [r] = await db.execute<
+            import('mysql2/promise').ResultSetHeader
+          >(
+            'INSERT INTO ' +
+              table +
+              '(MenuItemID,' +
+              column +
+              ',DisplayOrder) VALUES (?,?,?)',
+            [item, d.name.trim(), i + 1],
+          )
+          mapping.set(d[field], r.insertId)
+        }
+      }
+      requireValue(
+        data[kind].every((r) => seen.has(r[field])),
+        'Existing size/type definitions must be retained.',
+      )
+      return {
+        mapping,
+        names: new Map(
+          supplied.map((d) => [mapping.get(d[field]), d.name.trim()]),
+        ),
+      }
+    }
+    const sizes = await definitions('sizes'),
+      types = await definitions('variations')
+    const combinations = new Set<string>()
+    for (const v of variants) {
+      const oldSize = v.sizeId,
+        oldType = v.variationId
+      requireValue(
+        (oldSize == null || sizes.mapping.has(oldSize)) &&
+          (oldType == null || types.mapping.has(oldType)),
+        'Choose a size and variation belonging to this product.',
+      )
+      v.sizeId = oldSize == null ? null : sizes.mapping.get(oldSize)
+      v.variationId = oldType == null ? null : types.mapping.get(oldType)
+      requireValue(
+        (v.calories == null ||
+          (Number.isInteger(v.calories) &&
+            v.calories >= 0 &&
+            v.calories <= 4294967295)) &&
+          (v.optionDescription == null ||
+            (typeof v.optionDescription === 'string' &&
+              v.optionDescription.length <= 10000)),
+        'Enter whole calories and an optional description.',
+      )
+      v.name =
+        [sizes.names.get(v.sizeId), types.names.get(v.variationId)]
+          .filter(Boolean)
+          .join(' / ') || 'Standard'
+      requireValue(
+        v.name.length <= 50,
+        'Combined size and variation label must fit 50 characters.',
+      )
+      const key = (v.sizeId ?? 0) + '/' + (v.variationId ?? 0)
+      requireValue(
+        !combinations.has(key),
+        'This size and variation combination already exists.',
+      )
+      combinations.add(key)
+      if (v.variantId == null)
+        requireValue(
+          !flag(v.isAvailable) && !flag(v.isDefault),
+          'New configurations must first be saved with sales disabled.',
+        )
+    }
+    const archived = data.variants.filter(
+      (v) => v.displayOrder === archivedOrder,
+    )
+    for (const v of archived)
+      requireValue(
+        !combinations.has((v.sizeId ?? 0) + '/' + (v.variationId ?? 0)),
+        'An archived configuration already uses that combination.',
+      )
     const assigned = body.categoryIds,
       primary = body.primary
     requireValue(
@@ -404,7 +531,31 @@ export async function saveProduct(
       p.status !== 'Active' || category.active,
       'Choose an active primary category.',
     )
-    let sensitive = old.name !== p.name || old.status !== p.status
+    let sensitive =
+      old.name !== p.name ||
+      old.status !== p.status ||
+      ['sizes', 'variations'].some(
+        (kind) =>
+          JSON.stringify(
+            (body[kind] as Record<string, unknown>[]).map((d) => [
+              d[kind === 'sizes' ? 'sizeId' : 'variationId'],
+              d.name,
+            ]),
+          ) !==
+          JSON.stringify(
+            data[kind].map((d) => [
+              d[kind === 'sizes' ? 'sizeId' : 'variationId'],
+              d.name,
+            ]),
+          ),
+      )
+    async function nextVariantId() {
+      const r = await rows(
+        db,
+        'SELECT COALESCE(MAX(VariantID),0)+1 nextId FROM MENU_ITEM_VARIANT',
+      )
+      return Number(r[0].nextId)
+    }
     await db.execute(
       'UPDATE MENU_ITEM SET Name=?,Description=?,Status=?,Category=? WHERE MenuItemID=?',
       [p.name, p.description, p.status, category.name, item],
@@ -510,9 +661,39 @@ export async function saveProduct(
       }
     }
     for (const [i, v] of variants.entries()) {
-      const r = data.variants.find((x) => x.variantId === v.variantId)!
+      let r = data.variants.find((x) => x.variantId === v.variantId)
+      if (!r) {
+        sensitive = true
+        v.variantId = await nextVariantId()
+        await db.execute(
+          'INSERT INTO MENU_ITEM_VARIANT(VariantID,MenuItemID,VariantName,Price,BasePrepSeconds,IsDefault,IsAvailable,DisplayOrder,SizeID,VariationID,Calories,Description) VALUES (?,?,?,?,?,0,0,?,?,?,?,?)',
+          [
+            v.variantId,
+            item,
+            v.name,
+            v.price,
+            v.basePrepSeconds,
+            i + 1,
+            v.sizeId,
+            v.variationId,
+            v.calories ?? null,
+            v.optionDescription ?? null,
+          ],
+        )
+        r = {
+          name: v.name,
+          price: v.price,
+          basePrepSeconds: v.basePrepSeconds,
+          isDefault: 0,
+          isAvailable: 0,
+          sizeId: v.sizeId,
+          variationId: v.variationId,
+        } as RowDataPacket
+      }
       if (
         r.name !== v.name ||
+        r.sizeId !== v.sizeId ||
+        r.variationId !== v.variationId ||
         Number(r.price) !== Number(v.price) ||
         r.basePrepSeconds !== v.basePrepSeconds ||
         flag(r.isDefault) !== flag(v.isDefault) ||
@@ -520,7 +701,7 @@ export async function saveProduct(
       )
         sensitive = true
       await db.execute(
-        'UPDATE MENU_ITEM_VARIANT SET VariantName=?,Price=?,BasePrepSeconds=?,IsDefault=?,IsAvailable=?,DisplayOrder=? WHERE VariantID=? AND MenuItemID=?',
+        'UPDATE MENU_ITEM_VARIANT SET VariantName=?,Price=?,BasePrepSeconds=?,IsDefault=?,IsAvailable=?,DisplayOrder=?,SizeID=?,VariationID=?,Calories=?,Description=? WHERE VariantID=? AND MenuItemID=?',
         [
           v.name,
           v.price,
@@ -528,6 +709,10 @@ export async function saveProduct(
           +flag(v.isDefault),
           +flag(v.isAvailable),
           i + 1,
+          v.sizeId,
+          v.variationId,
+          v.calories ?? null,
+          v.optionDescription ?? null,
           v.variantId,
           item,
         ],
@@ -540,30 +725,46 @@ export async function saveProduct(
       )
     }
     await sync(false, item, data.modifications, rules)
-    if (
-      (data.productImages.find((x) => x.isPrimary)?.imageId ?? null) !== imageId
-    ) {
-      await db.execute(
-        'UPDATE MENU_ITEM_IMAGE SET IsPrimary=0 WHERE MenuItemID=?',
-        [item],
+    const pool = body.imageIds
+    requireValue(
+      Array.isArray(pool) &&
+        pool.length <= 30 &&
+        new Set(pool).size === pool.length &&
+        pool.every(id),
+      'Choose up to 30 distinct images.',
+    )
+    requireValue(
+      pool.length ? pool.includes(imageId) : imageId === null,
+      'Select a primary image from this product pool.',
+    )
+    const employeeId = Number(body.actorEmployeeId)
+    await commitUploadAssets(db, employeeId, item, pool)
+    for (const img of pool)
+      requireValue(
+        (
+          await rows(
+            db,
+            'SELECT ImageID FROM IMAGE_ASSET WHERE ImageID=? AND IsActive=1',
+            [img],
+          )
+        ).length > 0,
+        'An image is not available.',
       )
-      if (imageId != null) {
-        requireValue(
-          (
-            await rows(
-              db,
-              'SELECT ImageID FROM IMAGE_ASSET WHERE ImageID=? AND IsActive=1',
-              [Number(imageId)],
-            )
-          ).length > 0,
-          'Invalid photo.',
-        )
+    for (const oldImage of data.productImages)
+      if (!pool.includes(oldImage.imageId))
         await db.execute(
-          'INSERT INTO MENU_ITEM_IMAGE(MenuItemID,ImageID,IsPrimary,DisplayOrder) VALUES (?,?,1,0) ON DUPLICATE KEY UPDATE IsPrimary=1',
-          [item, Number(imageId)],
+          'DELETE FROM MENU_ITEM_IMAGE WHERE MenuItemID=? AND ImageID=?',
+          [item, oldImage.imageId],
         )
-      }
-    }
+    await db.execute(
+      'UPDATE MENU_ITEM_IMAGE SET IsPrimary=0 WHERE MenuItemID=?',
+      [item],
+    )
+    for (const [i, img] of pool.entries())
+      await db.execute(
+        'INSERT INTO MENU_ITEM_IMAGE(MenuItemID,ImageID,IsPrimary,DisplayOrder) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE IsPrimary=VALUES(IsPrimary),DisplayOrder=VALUES(DisplayOrder)',
+        [item, img, +(img === imageId), i + 1],
+      )
     await bump(db, sensitive)
     const result = await revisions(db)
     await db.commit()
