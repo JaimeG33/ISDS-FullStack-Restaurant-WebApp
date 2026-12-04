@@ -55,3 +55,7 @@ Confirmed MySQL 8.4.11, lower_case_table_names=0, nine catalog tables, 53 column
 - Preserve main, existing credentials and reader permissions. Git pushes deploy Amplify frontend only; Lambda remains separately packaged/deployed.
 
 The earlier `backend-integration-plan.md` is an interrupted draft. This record and the prior reviewed plan supersede its pending-verification wording, guest-first release recommendation, and ambiguous remove/extra interaction.
+
+## December 4 staff menu rollout
+
+The staff Menu redesign and relational categories are deployed on database-implementation in commit acad810, Amplify job 27. Public responses now include menu_presentation separately from checkout-sensitive public_catalog. Customer cards use database category memberships and independent All/category ordering. See docs/menu-layout-rollout.md for live verification, test limitations and rollback.
