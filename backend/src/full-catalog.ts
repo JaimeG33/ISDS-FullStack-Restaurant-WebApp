@@ -11,7 +11,7 @@ export const catalogQueries = {
   ingredients: 'SELECT IngredientID AS ingredientId, Name AS name, UsageUnit AS usageUnit, AllergenInfo AS allergenInfo, IsActive AS isActive FROM INGREDIENT ORDER BY IngredientID',
   recipes: 'SELECT RecipeIngredientID AS recipeIngredientId, VariantID AS variantId, IngredientID AS ingredientId, CAST(QuantityRequired AS CHAR) AS quantityRequired FROM RECIPE_INGREDIENT ORDER BY VariantID, IngredientID, RecipeIngredientID',
   modifications: 'SELECT RuleID AS ruleId, MenuItemID AS menuItemId, IngredientID AS ingredientId, CanAdd AS canAdd, CanRemove AS canRemove, CAST(MinFinalQty AS CHAR) AS minFinalQty, CAST(MaxFinalQty AS CHAR) AS maxFinalQty, CAST(AddPricePerUnit AS CHAR) AS addPricePerUnit, CAST(RemovePricePerUnit AS CHAR) AS removePricePerUnit, AddedPrepSecPerUnit AS addedPrepSecPerUnit, RemovedPrepSecPerUnit AS removedPrepSecPerUnit, IsAvailable AS isAvailable FROM MENU_ITEM_ALLOWED_MODIFICATION ORDER BY MenuItemID, IngredientID, RuleID',
-  images: 'SELECT ImageID AS imageId, AssetPath AS assetPath, AltText AS altText, IsActive AS isActive FROM IMAGE_ASSET WHERE IsActive=1 ORDER BY ImageID',
+  images: 'SELECT ThumbnailKey AS thumbnailKey, ImageID AS imageId, AssetPath AS assetPath, AltText AS altText, IsActive AS isActive FROM IMAGE_ASSET WHERE IsActive=1 ORDER BY ImageID',
   productImages: 'SELECT MenuItemID AS menuItemId, ImageID AS imageId, IsPrimary AS isPrimary, DisplayOrder AS displayOrder FROM MENU_ITEM_IMAGE ORDER BY MenuItemID, DisplayOrder, ImageID',
   uiImages: 'SELECT ImageRole AS imageRole, ImageID AS imageId FROM UI_IMAGE_ASSIGNMENT ORDER BY ImageRole',
 } as const

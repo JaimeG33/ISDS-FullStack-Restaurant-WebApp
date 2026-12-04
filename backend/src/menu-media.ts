@@ -14,6 +14,7 @@ import { ManagerInputError } from './manager-inventory.js'
 const s3 = new S3Client({
   region: process.env.AWS_REGION ?? 'us-east-2',
   maxAttempts: 2,
+  requestHandler: { connectionTimeout: 3000, requestTimeout: 5000 },
 })
 const maxBytes = 10 * 1024 * 1024
 const bucket = () => {

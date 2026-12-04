@@ -189,3 +189,30 @@
     width: 100vw;
   }
 }
+
+.alter .file-button {
+  display: inline-block;
+  position: relative;
+  margin: 0;
+  white-space: nowrap;
+}
+.alter .file-button input {
+  position: absolute;
+  width: 1px !important;
+  height: 1px;
+  padding: 0 !important;
+  opacity: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.alter .file-button:focus-within {
+  outline: 2px solid #175adc;
+  outline-offset: 3px;
+}
+.alter .ingredient-row summary::before {
+  content: '+';
+  font-weight: 700;
+}
+.alter .ingredient-row[open] summary::before {
+  content: '-';
+}

@@ -27,18 +27,20 @@ export function parseCatalog(input: unknown, shortages:number[] = [], mediaOrigi
     return value
   }
   const ingredients = rows('ingredients'), recipes = rows('recipes'), rules = rows('modifications'), variants = rows('variants'), images = rows('images'), links = rows('productImages')
-  const image = (imageId: unknown) => {
+  const image = (imageId: unknown,thumbnail=false) => {
     const asset = images.find(row => row.imageId === imageId && row.isActive === 1)
     const path = asset?.assetPath
     const local=typeof path==='string'&&/^\/images\/[\w/.-]+$/.test(path)&&!path.includes('..')
     const origin=mediaOrigin
     let remote=false
     try{const url=new URL(String(path));remote=!!origin&&url.origin===new URL(origin).origin&&url.protocol==='https:'&&url.pathname.startsWith('/published/')}catch{/* use placeholder */}
+    if(remote&&thumbnail&&typeof asset?.thumbnailKey==='string'&&/^published\/[a-zA-Z0-9/-]+\.webp$/.test(asset.thumbnailKey))return origin+'/'+asset.thumbnailKey
     return local||remote?String(path):'/images/placeholder.svg'
   }
   const items = rows('products').map(product => {
     const productId = id(product.menuItemId)
-    const base: MenuItem = { id: productId, name: text(product.name), shortName: text(product.name), description: product.description === null ? '' : text(product.description), category: text(product.category), price: 0, prepSeconds: 0, tags: [], allergens: ['Information not provided'], photo: image(links.find(row => row.menuItemId === product.menuItemId && row.isPrimary === 1)?.imageId), catalogVersion: data.catalogVersion as string }
+    const base: MenuItem = { id: productId, name: text(product.name), shortName: text(product.name), description: product.description === null ? '' : text(product.description), category: text(product.category), price: 0, prepSeconds: 0, tags: [], allergens: ['Information not provided'], fullPhoto:image(links.find(row => row.menuItemId === product.menuItemId && row.isPrimary === 1)?.imageId),
+      photo: image(links.find(row => row.menuItemId === product.menuItemId && row.isPrimary === 1)?.imageId,true), catalogVersion: data.catalogVersion as string }
     try {
       const choices = variants.filter(row => row.menuItemId === product.menuItemId && row.displayOrder !== archivedOrder)
       if (!choices.length) throw new Error('Invalid default')

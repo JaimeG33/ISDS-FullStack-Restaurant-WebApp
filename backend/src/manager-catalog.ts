@@ -534,21 +534,19 @@ export async function saveProduct(
     let sensitive =
       old.name !== p.name ||
       old.status !== p.status ||
-      ['sizes', 'variations'].some(
-        (kind) =>
-          JSON.stringify(
-            (body[kind] as Record<string, unknown>[]).map((d) => [
-              d[kind === 'sizes' ? 'sizeId' : 'variationId'],
-              d.name,
-            ]),
-          ) !==
-          JSON.stringify(
-            data[kind].map((d) => [
-              d[kind === 'sizes' ? 'sizeId' : 'variationId'],
-              d.name,
-            ]),
-          ),
-      )
+      ['sizes', 'variations'].some((kind) => {
+        const field = kind === 'sizes' ? 'sizeId' : 'variationId'
+        const supplied = body[kind] as Record<string, unknown>[]
+        return (
+          supplied.length !== data[kind].length ||
+          supplied.some(
+            (d) =>
+              !data[kind].some(
+                (old) => old[field] === d[field] && old.name === d.name,
+              ),
+          )
+        )
+      })
     async function nextVariantId() {
       const r = await rows(
         db,

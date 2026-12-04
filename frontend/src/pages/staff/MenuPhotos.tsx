@@ -146,7 +146,16 @@ export function MenuPhotos({
         >
           Remove photo
         </button>
-        <label className="file-button">
+        <label
+          className="file-button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault()
+              e.currentTarget.querySelector('input')?.click()
+            }
+          }}
+        >
           Upload new photo
           <input
             aria-label="Upload new photo"

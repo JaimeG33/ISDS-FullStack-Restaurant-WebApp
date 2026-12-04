@@ -113,7 +113,7 @@ function ModalBody({
               e.currentTarget.src = '/images/placeholder.svg'
             }}
             className="modal__photo"
-            src={item.photo}
+            src={item.fullPhoto??item.photo}
             alt={item.name}
           />
           {item.allergens.length > 0 && (
