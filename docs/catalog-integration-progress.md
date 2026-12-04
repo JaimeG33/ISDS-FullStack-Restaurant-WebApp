@@ -59,3 +59,7 @@ The earlier `backend-integration-plan.md` is an interrupted draft. This record a
 ## December 4 staff menu rollout
 
 The staff Menu redesign and relational categories are deployed on database-implementation in commit acad810, Amplify job 27. Public responses now include menu_presentation separately from checkout-sensitive public_catalog. Customer cards use database category memberships and independent All/category ordering. See docs/menu-layout-rollout.md for live verification, test limitations and rollback.
+
+## December 4 menu options and photo uploads
+
+Deployed the owner-applied size/type/photo schema extension, configuration editing and creation, assigned photo pools, S3 uploads and CloudFront delivery. Existing variant IDs and purchase snapshots remain intact. Calories/descriptions remain optional and employee-only. Menu quantities accept whole units while Inventory precision is unchanged. See docs/menu-options-media-rollout.md for the database structure, AWS resources, deployment evidence, verification and rollback.
