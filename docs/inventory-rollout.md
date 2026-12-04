@@ -19,7 +19,7 @@ A fresh hosted browser loaded /assets/index-vs4cTHSH.js with the new inventory U
 
 ## Local optimization follow-up
 
-Implemented locally after job 30; this follow-up has not been deployed. No schema, seed, infrastructure configuration, or live stock changes.
+Implemented after job 30; deployment verification for this follow-up is recorded below. No schema, seed, infrastructure configuration, or live stock changes.
 
 - Existing GET /api/manager/inventory accepts section=all (default, compatible combined response), section=balances, or section=movements. Balance-only reads perform one data query; movement-only reads perform count plus page queries. Server manager authorization still precedes every request.
 - POST returns movementId plus the confirmed ingredient balance and recorded movement from the same transaction. Duplicate-request recovery returns the existing movement and balance observed during recovery. Deploy backend before the new web client because the client uses this expanded response.
@@ -29,3 +29,14 @@ Implemented locally after job 30; this follow-up has not been deployed. No schem
 - Corrections freeze expectedBalance when the ingredient/action is selected. Refreshes preserve quantity/reason and warn if that baseline changed. Use refreshed balance is an explicit review action; retries keep their original request ID and payload unless the user changes the adjustment. The server retains conflict and transaction protections.
 
 Local verification: 58 backend/cache tests and three read/retry tests passed; frontend/backend builds, lint, and diff whitespace checks passed. A desktop/mobile StrictMode browser fixture checked one cold inventory request, zero additional reads for recent page/tab returns (including recreated workspace wrappers), targeted balance/history requests, cancellation on rapid sort changes, independent history failure, stale correction review, and ambiguous-save retry with intervening consumption. No browser errors or mobile page overflow were observed. These fixture results demonstrate request reductions; they do not establish live capacity under mixed customer/staff load. Query-plan/index analysis and live mixed-traffic testing remain deferred.
+
+
+## Optimization deployment completed
+
+Amplify job 31 built, deployed, and verified commit 0955d43 successfully on database-implementation. The existing checkout Lambda was updated first and reported Successful with package SHA-256 f9Ave9iSd4hQ8HCKrwmjTMeVgssA8AGUg8Hs/rEZfsY=. The previous job-30 backend package is retained at backend/dist/inventory-optimization-rollback/checkout-api.zip. Restore that package and the job-30 site together if rollback is needed; retain all inventory and ledger records.
+
+Read-only direct invocations using an existing manager mapping verified the combined default response, balance-only response without history/count fields, movement-only response without ingredients, pagination, sorting and method filters. Invalid section/page-size values returned 400. At verification, the default response contained 25 of 119 movements and 17 ingredients. An anonymous HTTP inventory read returned 401. No stock writes were performed.
+
+A fresh hosted browser verified /assets/index-Bj-JcpGL.js contains the optimization interface, rendered all six menu cards with no page errors, and redirected anonymous Inventory navigation to Staff sign-in. The 30-second cache, scoped request sharing, independent errors, draft preservation, cancellation and save/retry behavior are covered by the previously recorded unit and browser-fixture checks. Interactive authenticated hosted inventory acceptance and live mixed-traffic capacity testing were not performed.
+
+Removed the temporary private S3 package upload. No schema, seed, infrastructure settings, or main-branch changes were made. The remote main commit remained abcec07f68baa2add1b0819f51f566ee497c88e3.

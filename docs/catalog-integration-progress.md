@@ -68,3 +68,8 @@ Deployed the owner-applied size/type/photo schema extension, configuration editi
 ## December 4 inventory deployment
 
 Deployed counted-balance corrections, the wider balance card grid, and server-paginated stock history on database-implementation in Amplify job 30 (commit 4b75b6e). The existing checkout Lambda was updated first; no schema or seed changes were made. Read-only live inventory queries and hosted bundle/menu/sign-in checks passed. Main remains unchanged. See docs/inventory-rollout.md for verification scope and rollback.
+
+
+## December 4 inventory optimization deployment
+
+Amplify job 31 deployed commit 0955d43 on database-implementation after the checkout Lambda update. Section-specific inventory reads, bounded 30-second session caching, shared/cancellable requests, independent refresh states, targeted save results and frozen correction baselines are live. Read-only API and hosted bundle/menu/sign-in checks passed. No stock, schema or infrastructure settings were changed. See docs/inventory-rollout.md for verification limits and rollback.
