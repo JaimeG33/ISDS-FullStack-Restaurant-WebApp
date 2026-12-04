@@ -6,6 +6,8 @@ export class ManagerConflict extends Error {}
 
 export async function inventory(connection: PoolConnection, query = '') {
   const params = new URLSearchParams(query)
+  const section = params.get('section') ?? 'all'
+  if (!['all', 'balances', 'movements'].includes(section)) throw new ManagerInputError('Invalid inventory section.')
   const page = Number(params.get('page') ?? 1)
   const pageSize = Number(params.get('pageSize') ?? 25)
   const sort = params.get('sort') ?? 'date'
@@ -17,15 +19,16 @@ export async function inventory(connection: PoolConnection, query = '') {
   const methodSql = "CASE WHEN m.OrderItemID IS NOT NULL THEN 'customer' WHEN m.EmployeeID IS NOT NULL THEN 'employee' ELSE 'system' END"
   const where = method === 'all' ? '' : `WHERE ${methodSql} = ?`
   const values = method === 'all' ? [] : [method]
-  const [[count]] = await connection.query<RowDataPacket[]>(`SELECT COUNT(*) total FROM INVENTORY_MOVEMENT m ${where}`, values)
+  const [[count]] = section === 'balances' ? [[{ total: 0 }]] : await connection.query<RowDataPacket[]>(`SELECT COUNT(*) total FROM INVENTORY_MOVEMENT m ${where}`, values)
   const total = Number(count.total)
   const currentPage = Math.min(page, Math.max(1, Math.ceil(total / pageSize)))
   const order = sort === 'name' ? 'i.Name' : sort === 'method' ? methodSql : 'm.OccurredAt'
-  const [ingredients] = await connection.query<RowDataPacket[]>(`
+  const [ingredients] = section === 'movements' ? [[]] : await connection.query<RowDataPacket[]>(`
     SELECT i.IngredientID AS id, i.Name AS name, i.UsageUnit AS usageUnit, i.PurchaseUnit AS purchaseUnit,
       i.UsageUnitsPerPurchase AS conversion, COALESCE(b.QuantityOnHandUsageUnits, 0) AS balance
     FROM INGREDIENT i LEFT JOIN INVENTORY b USING (IngredientID) ORDER BY i.Name
   `)
+  if (section === 'balances') return { ingredients }
   const [movements] = await connection.query<RowDataPacket[]>(`
     SELECT m.MovementID AS id, i.Name AS ingredient, i.UsageUnit AS unit, m.QuantityChangeUsageUnits AS quantity,
       m.MovementType AS type, m.AdjustmentReason AS reason, DATE_FORMAT(m.OccurredAt,'%Y-%m-%dT%H:%i:%sZ') AS at,
@@ -34,7 +37,26 @@ export async function inventory(connection: PoolConnection, query = '') {
     LEFT JOIN EMPLOYEE e USING (EmployeeID) LEFT JOIN ORDER_ITEM_LIST oi USING (OrderItemID)
     ${where} ORDER BY ${order} ${direction}, m.MovementID ${direction} LIMIT ? OFFSET ?
   `, [...values, pageSize, (currentPage - 1) * pageSize])
-  return { ingredients, movements, pagination: { page: currentPage, pageSize, total } }
+  return { ...(section === 'all' ? { ingredients } : {}), movements, pagination: { page: currentPage, pageSize, total } }
+}
+
+async function adjustmentResult(connection: PoolConnection, ingredientId: number, movementId: number) {
+  const [[row]] = await connection.query<RowDataPacket[]>(`
+    SELECT i.IngredientID AS ingredientId, i.Name AS name, i.UsageUnit AS usageUnit, i.PurchaseUnit AS purchaseUnit,
+      i.UsageUnitsPerPurchase AS conversion, b.QuantityOnHandUsageUnits AS balance,
+      m.MovementID AS movementId, m.QuantityChangeUsageUnits AS quantity, m.MovementType AS type,
+      m.AdjustmentReason AS reason, DATE_FORMAT(m.OccurredAt,'%Y-%m-%dT%H:%i:%sZ') AS at,
+      CONCAT(e.FName,' ',e.LName) AS employee, oi.OrderID AS orderId
+    FROM INVENTORY_MOVEMENT m JOIN INGREDIENT i USING (IngredientID) JOIN INVENTORY b USING (IngredientID)
+    LEFT JOIN EMPLOYEE e USING (EmployeeID) LEFT JOIN ORDER_ITEM_LIST oi USING (OrderItemID)
+    WHERE m.MovementID = ? AND i.IngredientID = ?
+  `, [movementId, ingredientId])
+  if (!row) throw new Error('Missing saved inventory adjustment')
+  return {
+    movementId,
+    ingredient: { id: row.ingredientId, name: row.name, usageUnit: row.usageUnit, purchaseUnit: row.purchaseUnit, conversion: row.conversion, balance: row.balance },
+    movement: { id: row.movementId, ingredient: row.name, unit: row.usageUnit, quantity: row.quantity, type: row.type, reason: row.reason, at: row.at, employee: row.employee, orderId: row.orderId },
+  }
 }
 
 export async function adjustInventory(connection: PoolConnection, employeeId: number, body: Record<string, unknown>) {
@@ -69,8 +91,9 @@ export async function adjustInventory(connection: PoolConnection, employeeId: nu
       if (previous.EmployeeID !== employeeId || previous.IngredientID !== ingredientId || previous.MovementType !== type ||
           previous.AdjustmentReason !== (reason || null) || Number(previous.QuantityChangeUsageUnits) !== Number(ingredient.delta))
         throw new ManagerConflict('This request was already used for a different adjustment.')
+      const result = await adjustmentResult(connection, ingredientId, previous.MovementID)
       await connection.rollback()
-      return { movementId: previous.MovementID }
+      return result
     }
     const [[balance]] = await connection.execute<RowDataPacket[]>(
       'SELECT QuantityOnHandUsageUnits AS balance FROM INVENTORY WHERE IngredientID = ? FOR UPDATE', [ingredientId],
@@ -87,8 +110,9 @@ export async function adjustInventory(connection: PoolConnection, employeeId: nu
       INSERT INTO INVENTORY_MOVEMENT (MovementID, IngredientID, EmployeeID, QuantityChangeUsageUnits, MovementType, OccurredAt, AdjustmentReason, RequestID)
       VALUES (?,?,?,?,?,UTC_TIMESTAMP(),?,?)
     `, [movementId, ingredientId, employeeId, ingredient.delta, type, reason || null, requestId])
+    const response = await adjustmentResult(connection, ingredientId, movementId)
     await connection.commit()
-    return { movementId }
+    return response
   } catch (error) {
     await connection.rollback()
     throw error

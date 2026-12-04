@@ -1,3 +1,4 @@
+import { clearInventoryCaches } from '../state/inventory-cache'
 import { apiFetch } from '../lib/api-fetch'
 import { Amplify, defaultStorage } from '@aws-amplify/core'
 import {
@@ -121,6 +122,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     signOut: async () => {
       await signOut()
+      clearInventoryCaches()
       setUser(null)
     },
     requestPasswordReset: async (email) => {

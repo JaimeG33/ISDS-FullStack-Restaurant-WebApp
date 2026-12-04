@@ -239,3 +239,8 @@ select.field__input { appearance: auto; }
 .inventory-loading { padding: 8px 24px; }
 @media (max-width: 1100px) { .inventory-form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .inventory-preview { grid-column: 1 / -1; } }
 @media (max-width: 540px) { .inventory-form-grid { grid-template-columns: 1fr; } .inventory-grid { grid-template-columns: 1fr; padding: 0 16px 16px; } .inventory-heading, .inventory-toolbar, .inventory-pagination { padding: 16px; } }
+
+.inventory-section-status { padding: 0 24px 16px; font-size: 13px; }
+.inventory-history-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.inventory-correction-warning { grid-column: 1 / -1; border: 1px solid var(--warn); border-radius: 8px; padding: 12px; font-size: 14px; }
+.inventory-correction-warning button { margin-top: 8px; }

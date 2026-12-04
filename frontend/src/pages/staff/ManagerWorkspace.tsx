@@ -1,5 +1,7 @@
-import { cachedRead, clearManager } from '../../state/manager-cache'
-import { useCallback, useEffect, useState } from 'react'
+import { AccountApiError } from '../../auth/AccountApiError'
+import { clearInventoryCaches, type InventoryRequest } from '../../state/inventory-cache'
+import { cachedRead, clearManager, invalidateManager } from '../../state/manager-cache'
+import { useMemo, useEffect, useState } from 'react'
 import { useAuth } from '../../auth/AuthProvider'
 import {
   StaffHeader,
@@ -10,7 +12,7 @@ import { ManagerMenu } from './ManagerMenu'
 import { ManagerInventory } from './ManagerInventory'
 import { ManagerSales } from './ManagerSales'
 
-export type ManagerRequest = <T>(path: string, body?: object) => Promise<T>
+export type ManagerRequest = InventoryRequest
 type Identity = { name: string; role: string }
 
 export function ManagerWorkspace({
@@ -21,26 +23,28 @@ export function ManagerWorkspace({
   const { accountRequest } = useAuth()
   const [identity, setIdentity] = useState<Identity>()
   const [error, setError] = useState('')
-  const request: ManagerRequest = useCallback(
-    async <T,>(path: string, body?: object) => {
+  const request: ManagerRequest = useMemo(() => {
+    const send: ManagerRequest = async <T,>(path: string, body?: object, options?: { signal?: AbortSignal }) => {
       const load = () =>
         accountRequest<T>(
           '/api/manager/' + path,
-          body ? { method: 'POST', body: JSON.stringify(body) } : undefined,
+          { ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}), signal: options?.signal },
         )
       try {
         if (!body && ['session', 'menu/overview', 'menu/images'].includes(path))
           return await cachedRead(accountRequest, path, load)
         const value = await load()
+        if (body && path === 'inventory') invalidateManager(accountRequest, ['menu/overview', 'menu/ingredients'])
         if (body && path.startsWith('menu/')) clearManager(accountRequest)
         return value
       } catch (e) {
-        clearManager(accountRequest)
+        if (e instanceof AccountApiError && [401, 403].includes(e.status)) clearInventoryCaches()
+        if (!options?.signal?.aborted) clearManager(accountRequest)
         throw e
       }
-    },
-    [accountRequest],
-  )
+    }
+    return Object.assign(send, { inventoryCacheKey: accountRequest })
+  }, [accountRequest])
   useEffect(() => {
     let active = true
     void cachedRead(accountRequest, 'session', () =>

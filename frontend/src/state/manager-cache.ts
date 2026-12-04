@@ -31,3 +31,8 @@ export async function cachedRead<T>(
     })
   return entry.pending as Promise<T>
 }
+
+export function invalidateManager(key: object, paths: string[]) {
+  const cache = sessions.get(key)
+  for (const path of paths) cache?.delete(path)
+}
