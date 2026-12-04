@@ -4,7 +4,7 @@ import { readFile, writeFile, readdir } from 'node:fs/promises'
 import { zipSync } from 'fflate'
 
 const require=createRequire(import.meta.url)
-const sharpVersion=require('sharp/package.json').version
+const sharpVersion=require('sharp').versions.sharp
 if(!process.env.npm_execpath)throw new Error('Run packaging through npm run package:checkout')
 execFileSync(process.execPath,[process.env.npm_execpath,'install','--prefix','dist/linux-runtime','--os=linux','--cpu=x64','--libc=glibc','sharp@'+sharpVersion,'--no-audit','--no-fund'],{stdio:'inherit'})
 const ca = await readFile('certs/global-bundle.pem')
