@@ -54,7 +54,7 @@ async function sales(connection: PoolConnection, input: Record<string, unknown>)
   return { orders: [...orders.values()].map(order => ({...order, lines:[...order.lines.values()]})) }
 }
 
-export async function managerRequest(connection: PoolConnection, subject: string, method: string, path: string, raw?: string) {
+export async function managerRequest(connection: PoolConnection, subject: string, method: string, path: string, raw?: string, query = '') {
   const [employees] = await connection.execute<RowDataPacket[]>(
     "SELECT EmployeeID, CONCAT(FName,' ',LName) AS name, Position AS role FROM EMPLOYEE WHERE AuthSubjectID=? LIMIT 2",[subject],
   )
@@ -65,7 +65,7 @@ export async function managerRequest(connection: PoolConnection, subject: string
     const key=path.startsWith('/api/manager/menu/')?path.slice('/api/manager/menu/'.length):''
     const item=/^items\/([1-9]\d*)$/.exec(key)
     if(method==='GET'&&(item||['overview','images','ingredients'].includes(key)))return [200,await readMenu(connection,key)] as const
-    if (method === 'GET' && path === '/api/manager/inventory') return [200,{ employee, ...(await inventory(connection)) }] as const
+    if (method === 'GET' && path === '/api/manager/inventory') return [200,{ employee, ...(await inventory(connection, query)) }] as const
     if (method !== 'POST') return [404,{ message:'Route not found.' }] as const
     let input
     try { input = JSON.parse(raw ?? '') } catch { throw new ManagerInputError('Invalid request.') }

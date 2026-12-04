@@ -9,6 +9,7 @@ export const handler: APIGatewayProxyHandlerV2 = async (event, context) => {
   return api({
     method: event.requestContext.http.method,
     path: event.rawPath,
+    query: event.rawQueryString,
     origin: event.headers.origin,
     requestId: context.awsRequestId,
     body: event.isBase64Encoded && event.body ? Buffer.from(event.body, 'base64').toString('utf8') : event.body,
