@@ -12,10 +12,12 @@ type Data = Revision & {
 type Result = Revision & { created: number }
 export function IngredientForm({
   options = [],
+  existing = [],
   submit,
   cancel,
 }: {
   options?: Data['options']
+  existing?: Entry[]
   submit: (data: object) => void
   cancel: () => void
 }) {
@@ -36,27 +38,91 @@ export function IngredientForm({
     count: 'Opening stock in purchase units',
     allergy: 'Allergens (if applicable)',
   }
+  const factor = Number(fields.factor),
+    count = Number(fields.count)
+  const valid =
+    /^\d{1,8}(\.\d{1,4})?$/.test(fields.factor) &&
+    factor > 0 &&
+    /^\d{1,9}(\.\d{1,3})?$/.test(fields.count)
+  const balance = valid
+    ? Math.round((factor * count + Number.EPSILON) * 1000) / 1000
+    : 0
+  const unit = fields.unit.trim() || 'recipe unit'
+  const duplicate = existing.find(
+    (x) => x.name.trim().toLowerCase() === fields.name.trim().toLowerCase(),
+  )
+  const ready =
+    !duplicate &&
+    valid &&
+    balance < 1e9 &&
+    (count === 0 || balance > 0) &&
+    [fields.name, fields.unit, fields.buy].every((x) => x.trim())
   return (
     <section className="setupBox">
       <h2>New ingredient</h2>
-      <div className="setupGrid">
-        {(Object.keys(labels) as (keyof typeof labels)[]).map((k) => (
-          <label key={k}>
-            {labels[k]}
-            <input
-              value={fields[k]}
-              onChange={(e) => set({ ...fields, [k]: e.target.value })}
-            />
-          </label>
-        ))}
+      <div className="ingredientSetup">
+        <div>
+          <div className="setupGrid">
+            {(Object.keys(labels) as (keyof typeof labels)[]).map((k) => (
+              <label key={k}>
+                {labels[k]}
+                {k !== 'allergy' && ' *'}
+                <input
+                  maxLength={k === 'name' ? 150 : k === 'allergy' ? 255 : 30}
+                  inputMode={
+                    k === 'factor' || k === 'count' ? 'decimal' : undefined
+                  }
+                  value={fields[k]}
+                  onChange={(e) => set({ ...fields, [k]: e.target.value })}
+                />
+              </label>
+            ))}
+          </div>
+          {duplicate && (
+            <p role="alert">
+              {duplicate.name} already exists.{' '}
+              {duplicate.state === 'Archived'
+                ? 'Restore it in Drafts & archive.'
+                : 'Select it from the recipe ingredient list. Use Inventory to restock it.'}
+            </p>
+          )}
+          <p>
+            Use zero if stock arrives later. A positive opening quantity creates
+            a restock entry in Inventory.
+          </p>
+        </div>
+        <aside className="usagePreview">
+          <span className="eyebrow">Inventory preview</span>
+          <h3>{fields.name.trim() || 'New ingredient'}</h3>
+          <p aria-live="polite">
+            {valid && balance < 1e9 && (count === 0 || balance > 0) ? (
+              <>
+                Opening balance{' '}
+                <strong>
+                  {balance.toLocaleString()} × {unit}
+                </strong>
+                <br />
+                One {fields.buy || 'purchase'} supplies {factor} × {unit}.
+              </>
+            ) : (
+              'Check the conversion and opening quantity.'
+            )}
+          </p>
+          <h4>Example order</h4>
+          <p>
+            For a recipe using one unit, the order deducts the following amounts
+            when changes are allowed.
+          </p>
+          {['Standard', 'One extra', 'Removed'].map((label, i) => (
+            <div className="setupRecord" key={label}>
+              {label}
+              <strong>
+                {[1, 2, 0][i]} × {unit}
+              </strong>
+            </div>
+          ))}
+        </aside>
       </div>
-      <p>
-        Opening inventory ·{' '}
-        {Number((+fields.factor * +fields.count).toFixed(3))}{' '}
-        {fields.unit || 'recipe units'}. Positive opening stock records a
-        restock. Each order consumes its recipe quantity adjusted for customer
-        changes.
-      </p>
       {!!options.length && (
         <details>
           <summary>Assign to existing recipes (optional)</summary>Enter whole
@@ -81,6 +147,7 @@ export function IngredientForm({
         <button
           type="button"
           className="btn btn--primary"
+          disabled={!ready}
           onClick={() => submit({ action: 'ingredient', ...fields, links })}
         >
           Save ingredient
@@ -98,17 +165,19 @@ const actions = [
 export function MenuSetup({
   request,
   categories,
+  confirmation,
   open,
   refresh,
 }: {
   request: ManagerRequest
   categories: { id: number; name: string; active: number }[]
+  confirmation: string
   open: (id: number) => void
   refresh: () => Promise<void>
 }) {
   const [data, set] = useState<Data>(),
     [page, go] = useState(-1),
-    [message, say] = useState(''),
+    [message, say] = useState(confirmation),
     [busy, lock] = useState(false),
     [query, search] = useState(''),
     [name, rename] = useState(''),
@@ -231,6 +300,7 @@ export function MenuSetup({
             </section>
           ) : page === 1 ? (
             <IngredientForm
+              existing={data.ingredients}
               options={data.options}
               submit={send}
               cancel={() => go(-1)}

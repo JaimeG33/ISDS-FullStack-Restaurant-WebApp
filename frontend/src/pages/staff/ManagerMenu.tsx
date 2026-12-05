@@ -124,6 +124,7 @@ export function ManagerMenu({
   const [step, stage] = useState(0),
     [inline, add] = useState<number>(),
     [positions, place] = useState<Record<string, number>>({}),
+    [confirmation, confirmSave] = useState(''),
     [generation, reload] = useState(0)
   const stages = ['Details', 'Options', 'Recipe', 'Extras', 'Review']
   function jump(i: number) {
@@ -287,6 +288,7 @@ export function ManagerMenu({
       )}
       {setup ? (
         <MenuSetup
+          confirmation={confirmation}
           key={generation}
           request={request}
           categories={view.categories}
@@ -543,6 +545,12 @@ export function ManagerMenu({
                 updateDraft(undefined)
                 setCatalog(undefined)
                 if (setup) {
+                  confirmSave(
+                    publish
+                      ? draft.product.name +
+                          ' published. Check Menu for availability.'
+                      : draft.product.name + ' saved as a draft.',
+                  )
                   reload((n) => n + 1)
                   await refresh()
                   return
@@ -831,9 +839,9 @@ export function ManagerMenu({
                 <section className="setupBox">
                   <h3>Review and publish</h3>
                   <p>
-                    Choose placement now. Blank positions retain the existing
-                    order. Enable sales for the default configuration under
-                    Options.
+                    Positions apply only when you publish. Blank positions
+                    retain the existing order. Enable sales for the default
+                    configuration under Options.
                   </p>
                   {[0, ...draft.categoryIds].map((id) => (
                     <label key={id}>
@@ -922,6 +930,11 @@ export function ManagerMenu({
               </div>
               {setup && inline !== undefined && (
                 <IngredientForm
+                  existing={catalog.ingredients.map((g) => ({
+                    id: g.ingredientId,
+                    name: g.name,
+                    state: g.isActive ? 'Active' : 'Archived',
+                  }))}
                   cancel={() => add(undefined)}
                   submit={(body) =>
                     run(async () => {
@@ -957,6 +970,9 @@ export function ManagerMenu({
                         ),
                       })
                       add(undefined)
+                      confirmSave(
+                        'Ingredient saved independently of the draft.',
+                      )
                       reload((n) => n + 1)
                     })
                   }
@@ -964,6 +980,7 @@ export function ManagerMenu({
               )}
               {setup && inline === undefined && (
                 <div className="bar setupActions">
+                  {error && <p>{error}</p>}
                   <button type="submit">Save draft</button>
                   {step > 0 && (
                     <button type="button" onClick={() => jump(step - 1)}>
@@ -981,7 +998,8 @@ export function ManagerMenu({
                   ) : (
                     <button
                       type="submit"
-                      key="publish" value="publish"
+                      key="publish"
+                      value="publish"
                       className="btn btn--primary"
                     >
                       Publish item
