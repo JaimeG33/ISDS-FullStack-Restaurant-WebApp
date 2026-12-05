@@ -26,7 +26,7 @@ export async function inventory(connection: PoolConnection, query = '') {
   const [ingredients] = section === 'movements' ? [[]] : await connection.query<RowDataPacket[]>(`
     SELECT i.IngredientID AS id, i.Name AS name, i.UsageUnit AS usageUnit, i.PurchaseUnit AS purchaseUnit,
       i.UsageUnitsPerPurchase AS conversion, COALESCE(b.QuantityOnHandUsageUnits, 0) AS balance
-    FROM INGREDIENT i LEFT JOIN INVENTORY b USING (IngredientID) ORDER BY i.Name
+    FROM INGREDIENT i LEFT JOIN INVENTORY b USING (IngredientID) WHERE i.IsActive=1 ORDER BY i.Name
   `)
   if (section === 'balances') return { ingredients }
   const [movements] = await connection.query<RowDataPacket[]>(`
@@ -75,7 +75,7 @@ export async function adjustInventory(connection: PoolConnection, employeeId: nu
       SELECT CAST(ROUND(CAST(? AS DECIMAL(12,3)) *
         CASE WHEN ? = 'Restock' THEN UsageUnitsPerPurchase ELSE 1 END -
         CASE WHEN ? = 'Correction' THEN CAST(? AS DECIMAL(12,3)) ELSE 0 END, 3) AS CHAR) AS delta
-      FROM INGREDIENT WHERE IngredientID = ?
+      FROM INGREDIENT WHERE IsActive=1 AND IngredientID = ?
     `, [quantity, type, type, String(body.expectedBalance ?? '0'), ingredientId])
     if (!ingredient || (type === 'Restock' && !Number(ingredient.delta)) || Math.abs(Number(ingredient.delta)) >= 1e9)
       throw new ManagerInputError('The adjustment is outside the supported quantity range.')

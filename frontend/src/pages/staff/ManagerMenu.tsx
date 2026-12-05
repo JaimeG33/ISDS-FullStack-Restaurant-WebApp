@@ -1,3 +1,4 @@
+import { MenuSetup, IngredientForm } from './MenuSetup'
 import { MenuPhotos } from './MenuPhotos'
 import { MenuOptions } from './MenuOptions'
 import { MenuIngredients } from './MenuIngredients'
@@ -113,7 +114,24 @@ const move = <T,>(list: T[], from: number, to: number) => {
   copy.splice(to, 0, ...copy.splice(from, 1))
   return copy
 }
-export function ManagerMenu({ request }: { request: ManagerRequest }) {
+export function ManagerMenu({
+  request,
+  setup = false,
+}: {
+  request: ManagerRequest
+  setup?: boolean
+}) {
+  const [step, stage] = useState(0),
+    [inline, add] = useState<number>(),
+    [positions, place] = useState<Record<string, number>>({}),
+    [generation, reload] = useState(0)
+  const stages = ['Details', 'Options', 'Recipe', 'Extras', 'Review']
+  function jump(i: number) {
+    stage(i)
+    show(i === 2 ? 3 : i === 3 ? 2 : 0)
+    add(undefined)
+    dialog.current?.scrollTo(0, 0)
+  }
   const { accountRequest } = useAuth()
   const [view, setView] = useState<Overview | undefined>(() =>
       cachedValue<Overview>(accountRequest, 'menu/overview'),
@@ -160,7 +178,7 @@ export function ManagerMenu({ request }: { request: ManagerRequest }) {
     }
   }, [request])
   useEffect(() => {
-    if (catalog) dialog.current?.showModal()
+    if (catalog && !dialog.current?.open) dialog.current?.showModal()
   }, [catalog])
   useEffect(() => {
     if (!dirty && !pending) return
@@ -215,7 +233,8 @@ export function ManagerMenu({ request }: { request: ManagerRequest }) {
       ])
       if (!d.products.length) throw Error('Product unavailable.')
       setCatalog({ ...d, ...stock })
-      show(0)
+      jump(0)
+      place({})
       updateDraft({
         sizes: d.sizes,
         variations: d.variations,
@@ -266,186 +285,199 @@ export function ManagerMenu({ request }: { request: ManagerRequest }) {
       {!draft && error && (
         <button onClick={() => run(refresh)}>Reload menu</button>
       )}
-      <fieldset disabled={busy}>
-        <div className="bar">
-          {[0, ...categories].map((id) => {
-            const c = view.categories.find((x) => x.id === id)
-            return (
-              <button
-                key={id}
-                className="filter"
-                aria-pressed={filter === id}
-                onClick={() => select(id)}
-              >
-                {c ? c.name + (c.active ? '' : ' (archived)') : 'All'}
-              </button>
-            )
-          })}
-          <button disabled={pending} onClick={() => manage('create')}>
-            + Add New Category
-          </button>
-        </div>
-        {selected && (
+      {setup ? (
+        <MenuSetup
+          key={generation}
+          request={request}
+          categories={view.categories}
+          open={open}
+          refresh={refresh}
+        />
+      ) : (
+        <fieldset disabled={busy}>
           <div className="bar">
-            <button disabled={pending} onClick={() => manage('rename')}>
-              Rename
+            {[0, ...categories].map((id) => {
+              const c = view.categories.find((x) => x.id === id)
+              return (
+                <button
+                  key={id}
+                  className="filter"
+                  aria-pressed={filter === id}
+                  onClick={() => select(id)}
+                >
+                  {c ? c.name + (c.active ? '' : ' (archived)') : 'All'}
+                </button>
+              )
+            })}
+            <button disabled={pending} onClick={() => manage('create')}>
+              + Add New Category
             </button>
-            <button
-              disabled={pending}
-              onClick={() => manage(selected.active ? 'archive' : 'restore')}
-            >
-              {selected.active ? 'Archive' : 'Restore'} category
-            </button>
-            {[-1, 1].map((n) => (
+          </div>
+          {selected && (
+            <div className="bar">
+              <button disabled={pending} onClick={() => manage('rename')}>
+                Rename
+              </button>
               <button
-                key={n}
-                disabled={!categories[categories.indexOf(filter) + n]}
+                disabled={pending}
+                onClick={() => manage(selected.active ? 'archive' : 'restore')}
+              >
+                {selected.active ? 'Archive' : 'Restore'} category
+              </button>
+              {[-1, 1].map((n) => (
+                <button
+                  key={n}
+                  disabled={!categories[categories.indexOf(filter) + n]}
+                  onClick={() =>
+                    order({
+                      ...orders,
+                      categories: move(
+                        categories,
+                        categories.indexOf(filter),
+                        categories.indexOf(filter) + n,
+                      ),
+                    })
+                  }
+                >
+                  Move tab {n < 0 ? 'left' : 'right'}
+                </button>
+              ))}
+            </div>
+          )}
+          {pending && (
+            <div className="bar">
+              <button
+                className="btn btn--primary"
                 onClick={() =>
-                  order({
-                    ...orders,
-                    categories: move(
-                      categories,
-                      categories.indexOf(filter),
-                      categories.indexOf(filter) + n,
-                    ),
+                  run(async () => {
+                    await request('menu/order', { ...revision, orders })
+                    order({})
+                    await refresh()
                   })
                 }
               >
-                Move tab {n < 0 ? 'left' : 'right'}
+                Save Order
               </button>
-            ))}
-          </div>
-        )}
-        {pending && (
-          <div className="bar">
-            <button
-              className="btn btn--primary"
-              onClick={() =>
-                run(async () => {
-                  await request('menu/order', { ...revision, orders })
-                  order({})
-                  await refresh()
-                })
-              }
-            >
-              Save Order
-            </button>
-            <button
-              onClick={() =>
-                run(async () => {
-                  order({})
-                  await refresh()
-                })
-              }
-            >
-              Discard Changes
-            </button>
-          </div>
-        )}
-        {!ids.length && (
-          <p>No products in this category. Assign products from All.</p>
-        )}
-        <div className="menu-grid">
-          {ids.map((id, i) => {
-            const c = view.cards.find((x) => x.id === id)!
-            return (
-              <article
-                data-position={i}
-                className="menu-card card"
-                key={id}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) => {
-                  e.preventDefault()
-                  const from = ids.indexOf(
-                    Number(e.dataTransfer.getData('text/plain')),
-                  )
-                  if (from >= 0) reposition(from, i)
-                }}
-                onClick={() => open(id)}
+              <button
+                onClick={() =>
+                  run(async () => {
+                    order({})
+                    await refresh()
+                  })
+                }
               >
-                <MenuPhoto photo={c.photo} name={c.name} />
-                <div className="menu-card__body">
-                  <MenuTitle name={c.name} description={c.description} />
-                  <small>
-                    {prepLabel(c.prepSeconds)} · {money(c.price)}
-                    {c.more ? ' +' : ''}
-                  </small>
-                  <strong>
-                    {c.hidden
-                      ? 'Hidden from customers'
-                      : c.issue || 'Available'}
-                  </strong>
-                  <div
-                    className="menu-card__foot"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <span
-                      style={{ touchAction: 'none' }}
-                      onPointerDown={(e) => {
-                        if (e.pointerType !== 'mouse')
-                          e.currentTarget.setPointerCapture(e.pointerId)
-                      }}
-                      onPointerUp={(e) => {
-                        const target = document
-                          .elementFromPoint(e.clientX, e.clientY)
-                          ?.closest('[data-position]')
-                        if (target && e.pointerType !== 'mouse')
-                          reposition(
-                            i,
-                            Number(target.getAttribute('data-position')),
-                          )
-                      }}
-                      draggable
-                      onDragStart={(e) =>
-                        e.dataTransfer.setData('text/plain', String(id))
-                      }
-                      title="Drag to move"
+                Discard Changes
+              </button>
+            </div>
+          )}
+          {!ids.length && (
+            <p>No products in this category. Assign products from All.</p>
+          )}
+          <div className="menu-grid">
+            {ids.map((id, i) => {
+              const c = view.cards.find((x) => x.id === id)!
+              return (
+                <article
+                  data-position={i}
+                  className="menu-card card"
+                  key={id}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault()
+                    const from = ids.indexOf(
+                      Number(e.dataTransfer.getData('text/plain')),
+                    )
+                    if (from >= 0) reposition(from, i)
+                  }}
+                  onClick={() => open(id)}
+                >
+                  <MenuPhoto photo={c.photo} name={c.name} />
+                  <div className="menu-card__body">
+                    <MenuTitle name={c.name} description={c.description} />
+                    <small>
+                      {prepLabel(c.prepSeconds)} · {money(c.price)}
+                      {c.more ? ' +' : ''}
+                    </small>
+                    <strong>
+                      {c.hidden
+                        ? 'Hidden from customers'
+                        : c.issue || 'Available'}
+                    </strong>
+                    <div
+                      className="menu-card__foot"
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      ⠿
-                    </span>
-                    <label>
-                      Position{' '}
-                      <input
-                        key={i}
-                        type="number"
-                        min={1}
-                        max={ids.length}
-                        defaultValue={i + 1}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') e.currentTarget.blur()
+                      <span
+                        style={{ touchAction: 'none' }}
+                        onPointerDown={(e) => {
+                          if (e.pointerType !== 'mouse')
+                            e.currentTarget.setPointerCapture(e.pointerId)
                         }}
-                        onBlur={(e) => {
-                          const n = e.target.valueAsNumber
-                          if (
-                            Number.isInteger(n) &&
-                            n >= 1 &&
-                            n <= ids.length
-                          ) {
-                            if (n !== i + 1) reposition(i, n - 1)
-                          } else {
-                            e.target.value = String(i + 1)
-                            setError('Enter a position from 1 to ' + ids.length)
-                          }
+                        onPointerUp={(e) => {
+                          const target = document
+                            .elementFromPoint(e.clientX, e.clientY)
+                            ?.closest('[data-position]')
+                          if (target && e.pointerType !== 'mouse')
+                            reposition(
+                              i,
+                              Number(target.getAttribute('data-position')),
+                            )
                         }}
-                      />
-                    </label>
-                    <button
-                      className="add-btn"
-                      aria-label={'Edit ' + c.name}
-                      onClick={() => open(id)}
-                    >
-                      ✎
-                    </button>
+                        draggable
+                        onDragStart={(e) =>
+                          e.dataTransfer.setData('text/plain', String(id))
+                        }
+                        title="Drag to move"
+                      >
+                        ⠿
+                      </span>
+                      <label>
+                        Position{' '}
+                        <input
+                          key={i}
+                          type="number"
+                          min={1}
+                          max={ids.length}
+                          defaultValue={i + 1}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') e.currentTarget.blur()
+                          }}
+                          onBlur={(e) => {
+                            const n = e.target.valueAsNumber
+                            if (
+                              Number.isInteger(n) &&
+                              n >= 1 &&
+                              n <= ids.length
+                            ) {
+                              if (n !== i + 1) reposition(i, n - 1)
+                            } else {
+                              e.target.value = String(i + 1)
+                              setError(
+                                'Enter a position from 1 to ' + ids.length,
+                              )
+                            }
+                          }}
+                        />
+                      </label>
+                      <button
+                        className="add-btn"
+                        aria-label={'Edit ' + c.name}
+                        onClick={() => open(id)}
+                      >
+                        ✎
+                      </button>
+                    </div>
                   </div>
-                </div>
-              </article>
-            )
-          })}
-        </div>
-      </fieldset>
+                </article>
+              )
+            })}
+          </div>
+        </fieldset>
+      )}
       {catalog && draft && (
         <dialog
           ref={dialog}
+          className={setup ? 'setupDialog' : ''}
           aria-label="Edit product"
           onCancel={(e) => {
             e.preventDefault()
@@ -455,11 +487,25 @@ export function ManagerMenu({ request }: { request: ManagerRequest }) {
           <form
             onSubmit={(e) => {
               e.preventDefault()
+              if (inline !== undefined) return
+              const publish =
+                (e.nativeEvent as SubmitEvent).submitter?.getAttribute(
+                  'value',
+                ) === 'publish'
               void run(async () => {
                 const saved = await request<
                   Pick<Overview, 'version' | 'presentationVersion'>
                 >('menu/items/' + draft.product.menuItemId, {
                   ...draft,
+                  positions,
+                  product: {
+                    ...draft.product,
+                    status: setup
+                      ? publish
+                        ? 'Active'
+                        : 'Draft'
+                      : draft.product.status,
+                  },
                   removals: [
                     ...catalog.recipes
                       .filter((r) =>
@@ -496,6 +542,11 @@ export function ManagerMenu({ request }: { request: ManagerRequest }) {
                 mark(false)
                 updateDraft(undefined)
                 setCatalog(undefined)
+                if (setup) {
+                  reload((n) => n + 1)
+                  await refresh()
+                  return
+                }
                 const sameMembership =
                   catalog.memberships.length === draft.categoryIds.length &&
                   catalog.memberships.every((m) =>
@@ -538,7 +589,48 @@ export function ManagerMenu({ request }: { request: ManagerRequest }) {
               >
                 ×
               </button>
-              <div className="pair">
+              {setup && (
+                <>
+                  <h2>{draft.product.name} · Draft</h2>
+                  <div className="bar">
+                    {stages.map((s, i) => (
+                      <button
+                        type="button"
+                        key={s}
+                        aria-pressed={step === i}
+                        onClick={() => jump(i)}
+                      >
+                        {i + 1} {s}
+                      </button>
+                    ))}
+                  </div>
+                  {alert}
+                </>
+              )}
+              {setup && step < 4 && (
+                <aside className="setupPreview">
+                  <strong>Customer preview</strong>
+                  {draft.imageId && (
+                    <img
+                      alt=""
+                      src={
+                        catalog.images.find((i) => i.imageId === draft.imageId)
+                          ?.preview ??
+                        catalog.images.find((i) => i.imageId === draft.imageId)
+                          ?.assetPath
+                      }
+                    />
+                  )}
+                  <h3>{draft.product.name}</h3>
+                  <p>{draft.product.description}</p>
+                  {draft.variants.map((v, i) => (
+                    <p key={i}>
+                      {v.name} · {money(Number(v.price))}
+                    </p>
+                  ))}
+                </aside>
+              )}
+              <div className="pair wizard" hidden={setup && step !== 0}>
                 <MenuPhotos
                   item={draft.product.menuItemId!}
                   photos={catalog.images}
@@ -592,22 +684,24 @@ export function ManagerMenu({ request }: { request: ManagerRequest }) {
                       }
                     />
                   </label>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={draft.product.status === 'Active'}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          product: {
-                            ...draft.product,
-                            status: e.target.checked ? 'Active' : 'Inactive',
-                          },
-                        })
-                      }
-                    />{' '}
-                    Active
-                  </label>
+                  {!setup && (
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={draft.product.status === 'Active'}
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            product: {
+                              ...draft.product,
+                              status: e.target.checked ? 'Active' : 'Inactive',
+                            },
+                          })
+                        }
+                      />{' '}
+                      Active
+                    </label>
+                  )}
                   <strong>Categories</strong>
                   {catalog.categories.map((c) => (
                     <label key={c.id}>
@@ -652,43 +746,47 @@ export function ManagerMenu({ request }: { request: ManagerRequest }) {
                   </label>
                 </div>
               </div>
-              <h3>Sizes and prices</h3>
-              <div className="bar">
-                {draft.variants.map((v, i) => (
-                  <label key={v.variantId ?? 'new' + i}>
-                    {v.name} ($)
-                    <input
-                      required
-                      type="number"
-                      min="0"
-                      step=".01"
-                      value={v.price}
-                      onChange={(e) =>
-                        setDraft({
-                          ...draft,
-                          variants: replace(draft.variants, i, {
-                            ...v,
-                            price: e.target.value,
-                          }),
-                        })
-                      }
-                    />
-                  </label>
-                ))}
-                <button className="btn btn--primary">Save Changes</button>
-                <button type="button" onClick={close}>
-                  Cancel
-                </button>
+              <div className="wizard" hidden={setup && step !== 1}>
+                <h3>Sizes and prices</h3>
+                <div className="bar">
+                  {draft.variants.map((v, i) => (
+                    <label key={v.variantId ?? 'new' + i}>
+                      {v.name} ($)
+                      <input
+                        required
+                        type="number"
+                        min="0"
+                        step=".01"
+                        value={v.price}
+                        onChange={(e) =>
+                          setDraft({
+                            ...draft,
+                            variants: replace(draft.variants, i, {
+                              ...v,
+                              price: e.target.value,
+                            }),
+                          })
+                        }
+                      />
+                    </label>
+                  ))}
+                  {!setup && (
+                    <button className="btn btn--primary">Save Changes</button>
+                  )}
+                  <button type="button" onClick={close}>
+                    Cancel
+                  </button>
+                </div>
               </div>
-              {alert}
-              <details>
+              {!setup && alert}
+              <details open={setup && step === 4} hidden={setup && step !== 4}>
                 <summary>Customer preview</summary>
                 <section
                   className="card pad-20 stack-10"
                   aria-label="Customer preview"
                 >
                   <h2>Customer preview</h2>
-                  {draft.product.status !== 'Active' && (
+                  {!setup && draft.product.status !== 'Active' && (
                     <strong>Hidden while inactive</strong>
                   )}
                   {draft.imageId && (
@@ -729,34 +827,167 @@ export function ManagerMenu({ request }: { request: ManagerRequest }) {
                     })}
                 </section>
               </details>
-              <div className="bar">
-                {tabs.map((t, i) => (
-                  <button
-                    type="button"
-                    key={t}
-                    aria-pressed={tab === i}
-                    onClick={() => show(i)}
-                  >
-                    {t}
-                  </button>
-                ))}
+              {setup && step === 4 && (
+                <section className="setupBox">
+                  <h3>Review and publish</h3>
+                  <p>
+                    Choose placement now. Blank positions retain the existing
+                    order. Enable sales for the default configuration under
+                    Options.
+                  </p>
+                  {[0, ...draft.categoryIds].map((id) => (
+                    <label key={id}>
+                      Position in{' '}
+                      {id
+                        ? catalog.categories.find((c) => c.id === id)?.name
+                        : 'All'}
+                      <input
+                        type="number"
+                        min="1"
+                        value={positions[id] ?? ''}
+                        onChange={(e) =>
+                          place({
+                            ...positions,
+                            [id]: e.target.value
+                              ? Number(e.target.value)
+                              : undefined,
+                          } as Record<string, number>)
+                        }
+                      />
+                    </label>
+                  ))}
+                  {draft.variants.map((v, i) => (
+                    <p key={i}>
+                      <strong>{v.name}</strong> · {v.basePrepSeconds}s ·{' '}
+                      {v.recipe
+                        .map(
+                          (r) =>
+                            r.quantityRequired +
+                            ' × ' +
+                            catalog.ingredients.find(
+                              (g) => g.ingredientId === r.ingredientId,
+                            )?.name,
+                        )
+                        .join(', ')}
+                    </p>
+                  ))}
+                  <p>
+                    Shared customization rules ·{' '}
+                    {draft.rules
+                      .map(
+                        (r) =>
+                          catalog.ingredients.find(
+                            (g) => g.ingredientId === r.ingredientId,
+                          )?.name,
+                      )
+                      .join(', ') || 'None'}
+                  </p>
+                </section>
+              )}
+              <div
+                className="wizard"
+                hidden={setup && ![1, 2, 3].includes(step)}
+              >
+                <div className="bar">
+                  {tabs.map((t, i) => (
+                    <button
+                      type="button"
+                      hidden={setup && (step !== 1 || i > 1)}
+                      key={t}
+                      aria-pressed={tab === i}
+                      onClick={() => show(i)}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+                {(tab === 0 || tab === 1) && (
+                  <MenuOptions
+                    key={draft.product.menuItemId}
+                    draft={draft}
+                    change={setDraft}
+                    dimension={tab === 0 ? 'sizes' : 'variations'}
+                  />
+                )}
+                {(tab === 2 || tab === 3) && (
+                  <MenuIngredients
+                    key={tab}
+                    draft={draft}
+                    catalog={catalog}
+                    change={setDraft}
+                    create={setup ? add : undefined}
+                    recipe={tab === 3}
+                  />
+                )}
               </div>
-              {(tab === 0 || tab === 1) && (
-                <MenuOptions
-                  key={draft.product.menuItemId}
-                  draft={draft}
-                  change={setDraft}
-                  dimension={tab === 0 ? 'sizes' : 'variations'}
+              {setup && inline !== undefined && (
+                <IngredientForm
+                  cancel={() => add(undefined)}
+                  submit={(body) =>
+                    run(async () => {
+                      const result = await request<{
+                        created: number
+                        version: string
+                        presentationVersion: string
+                      }>('menu/setup', {
+                        ...body,
+                        version: catalog.version,
+                        presentationVersion: catalog.presentationVersion,
+                      })
+                      const stock =
+                        await request<Pick<Catalog, 'ingredients'>>(
+                          'menu/ingredients',
+                        )
+                      setCatalog({ ...catalog, ...result, ...stock })
+                      setDraft({
+                        ...draft,
+                        variants: draft.variants.map((v, i) =>
+                          i === inline
+                            ? {
+                                ...v,
+                                recipe: [
+                                  ...v.recipe,
+                                  {
+                                    ingredientId: result.created,
+                                    quantityRequired: '1',
+                                  },
+                                ],
+                              }
+                            : v,
+                        ),
+                      })
+                      add(undefined)
+                      reload((n) => n + 1)
+                    })
+                  }
                 />
               )}
-              {(tab === 2 || tab === 3) && (
-                <MenuIngredients
-                  key={tab}
-                  draft={draft}
-                  catalog={catalog}
-                  change={setDraft}
-                  recipe={tab === 3}
-                />
+              {setup && inline === undefined && (
+                <div className="bar setupActions">
+                  <button type="submit">Save draft</button>
+                  {step > 0 && (
+                    <button type="button" onClick={() => jump(step - 1)}>
+                      Back
+                    </button>
+                  )}
+                  {step < 4 ? (
+                    <button
+                      type="button"
+                      className="btn btn--primary"
+                      onClick={() => jump(step + 1)}
+                    >
+                      Continue →
+                    </button>
+                  ) : (
+                    <button
+                      type="submit"
+                      key="publish" value="publish"
+                      className="btn btn--primary"
+                    >
+                      Publish item
+                    </button>
+                  )}
+                </div>
               )}
             </fieldset>
           </form>

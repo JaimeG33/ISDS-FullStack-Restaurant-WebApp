@@ -49,9 +49,9 @@ function App() {
     if (path === '/staff') return <SignIn />
     if (isStaffArea && !staffAllowed && !staffLoading) return null
     if (isStaffArea && staffLoading) return null
-    const manager = /^\/staff\/(menu|inventory|sales|reports)$/.exec(path)
+    const manager = /^\/staff\/(menu|setup|inventory|sales|reports)$/.exec(path)
     if (liveKitchen && manager && import.meta.env.VITE_ENABLE_MANAGER === 'true') {
-      return <ManagerWorkspace key={path + auth.user?.userId} section={manager[1] as 'menu' | 'inventory' | 'sales' | 'reports'} />
+      return <ManagerWorkspace key={path + auth.user?.userId} section={manager[1] as 'menu' | 'setup' | 'inventory' | 'sales' | 'reports'} />
     }
     if (liveKitchen && isStaffArea && !path.startsWith('/staff/orders')) return <a href="#/staff/orders">Back to active orders</a>
     const ticket = /^\/staff\/orders(?:\/(\d+))?$/.exec(path)

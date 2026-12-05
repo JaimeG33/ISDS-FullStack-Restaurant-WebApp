@@ -217,7 +217,9 @@ export function MenuOptions({
               <label>
                 <input
                   type="checkbox"
-                  disabled={!variant.variantId}
+                  disabled={
+                    !variant.variantId && draft.product.status !== 'Draft'
+                  }
                   checked={!!variant.isAvailable}
                   onChange={(e) => update({ isAvailable: e.target.checked })}
                 />{' '}
@@ -227,7 +229,9 @@ export function MenuOptions({
                 <input
                   type="radio"
                   name="configuration-default"
-                  disabled={!variant.variantId}
+                  disabled={
+                    !variant.variantId && draft.product.status !== 'Draft'
+                  }
                   checked={!!variant.isDefault}
                   onChange={() =>
                     apply({
@@ -321,8 +325,9 @@ export function MenuOptions({
               </button>
             </div>
             <p>
-              New configurations first save with sales disabled. Edit the
-              Standard Recipe, then enable sales after saving.
+              {draft.product.status === 'Draft'
+                ? 'Choose a default and enable sales for the options you want to publish.'
+                : 'Save new options first, then set the recipe and enable sales.'}
             </p>
           </details>
         </>

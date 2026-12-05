@@ -1,0 +1,118 @@
+.setup > * + *,
+.setupBox > * + * {
+  margin-top: 18px;
+}
+.setupGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.alter .setup button.setupTile {
+  display: grid;
+  gap: 12px;
+  text-align: left;
+  background: var(--white);
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  position: relative;
+}
+.alter .setup button.setupTile:hover {
+  border-color: var(--blue);
+}
+.setupTile:after {
+  content: '→';
+  position: absolute;
+  right: 28px;
+  top: 28px;
+  color: var(--blue);
+  font-size: 22px;
+}
+.setupTile span {
+  background: #dcefff;
+  color: #0369a1;
+  width: 48px;
+  text-align: center;
+  font-size: 30px;
+  border-radius: 12px;
+}
+.setupTile strong {
+  font-size: 22px;
+}
+.setup p,
+.setupBox p {
+  color: #48617b;
+}
+.setupBox {
+  padding: 24px;
+  background: var(--white);
+  border-radius: 16px;
+}
+.alter .setupBox label {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0;
+}
+.setupBox input,
+.setupBox select {
+  width: 100%;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid #acbfd3;
+  border-radius: 10px;
+  font: inherit;
+}
+.setupRecord {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.alter .wizard[hidden] {
+  display: none;
+}
+.alter dialog.setupDialog {
+  width: min(1050px, 96vw);
+}
+@media (max-width: 700px) {
+  .setupGrid {
+    grid-template-columns: 1fr;
+  }
+}
+.setupDialog [hidden] {
+  display: none !important;
+}
+.setupPreview {
+  float: right;
+  width: 26%;
+  padding: 16px;
+  margin: 0 0 20px 20px;
+  background: var(--ice);
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+.setupPreview img {
+  width: 100%;
+  border-radius: 12px;
+}
+.setupActions {
+  clear: both;
+}
+.setupDialog .wizard:not([hidden]) {
+  overflow: auto;
+}
+.setupDialog .wizard.pair {
+  grid-template-columns: 1fr;
+}
+.setupDialog .setupBox {
+  clear: both;
+}
+@media (max-width: 780px) {
+  .setupPreview {
+    float: none;
+    width: 100%;
+    margin: 10px 0;
+  }
+}

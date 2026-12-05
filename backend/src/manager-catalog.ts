@@ -18,10 +18,14 @@ async function ingredientsWithStock(connection: PoolConnection) {
 }
 
 type DB = PoolConnection
-async function rows(db: DB, sql: string, args: (number | string)[] = []) {
+export async function rows(
+  db: DB,
+  sql: string,
+  args: (number | string)[] = [],
+) {
   return (await db.query<RowDataPacket[]>(sql, args))[0]
 }
-async function revisions(db: DB, lock = false) {
+export async function revisions(db: DB, lock = false) {
   const r = await rows(
     db,
     "SELECT CatalogKey,CAST(Version AS CHAR) version FROM CATALOG_VERSION WHERE CatalogKey IN ('public_catalog','menu_presentation') ORDER BY CatalogKey" +
@@ -125,7 +129,17 @@ export async function readMenu(db: DB, key: string) {
           : '',
     }))
     await db.commit()
-    return { ...meta, cards, ...(item ? data : {}) }
+    if (item) return { ...meta, cards, ...data }
+    const visible = new Set(
+      data.products
+        .filter((p) => !['Draft', 'Archived'].includes(p.status))
+        .map((p) => p.menuItemId),
+    )
+    return {
+      ...meta,
+      cards: cards.filter((c) => visible.has(c.id)),
+      memberships: meta.memberships.filter((m) => visible.has(m.menuItemId)),
+    }
   } catch (e) {
     await db.rollback()
     throw e
@@ -143,7 +157,7 @@ export function permutation(
     'Refresh and submit every position once.',
   )
 }
-async function bump(db: DB, checkout = false) {
+export async function bump(db: DB, checkout = false) {
   await db.query(
     'UPDATE CATALOG_VERSION SET Version=Version+1,UpdatedAt=UTC_TIMESTAMP(6) WHERE CatalogKey ' +
       (checkout
@@ -187,7 +201,15 @@ export async function arrange(
           (
             await rows(
               db,
-              'SELECT ' + col + ' id FROM ' + table + ' WHERE TRUE' + where,
+              'SELECT ' +
+                col +
+                ' id FROM ' +
+                table +
+                ' WHERE TRUE' +
+                where +
+                (cats
+                  ? ''
+                  : " AND MenuItemID IN (SELECT MenuItemID FROM MENU_ITEM WHERE Status NOT IN ('Draft','Archived'))"),
             )
           ).map((x) => x.id),
         )
@@ -292,7 +314,7 @@ export async function saveProduct(
       label(p.category, 80) &&
       typeof p.description === 'string' &&
       p.description.length <= 10000 &&
-      ['Active', 'Inactive'].includes(String(p.status)),
+      ['Active', 'Inactive', 'Draft'].includes(String(p.status)),
     'Enter valid product details.',
   )
   requireValue(imageId === null || id(imageId), 'Select an existing image.')
@@ -370,7 +392,7 @@ export async function saveProduct(
       )
     const ingredients = await ingredientsWithStock(connection)
     for (const v of variants) {
-      if (v.archived || !flag(v.isAvailable)) continue
+      if (p.status === 'Draft' || v.archived || !flag(v.isAvailable)) continue
       const { errors } = checkRecipe(v.recipe, rules, ingredients)
       requireValue(!errors.length, v.name + ' - ' + errors.join(' '))
     }
@@ -393,7 +415,28 @@ export async function saveProduct(
       'Check option availability and default settings.',
     )
     const old = data.products[0]
-    requireValue(!!old, 'Unknown product.')
+    requireValue(
+      !!old && old.status !== 'Archived',
+      'Restore archived items first.',
+    )
+    requireValue(
+      old.status === 'Draft' || p.status !== 'Draft',
+      'Use archive to retire existing items.',
+    )
+    if (old.status === 'Draft' && p.status === 'Active') {
+      requireValue(
+        variants.some((v) => flag(v.isDefault) && flag(v.isAvailable)),
+        'Enable sales on the default option.',
+      )
+      for (const v of variants) {
+        requireValue(
+          Number(v.price) > 0 && v.recipe.length > 0,
+          'Every option needs a price and recipe.',
+        )
+        const { errors } = checkRecipe(v.recipe, rules, ingredients)
+        requireValue(!errors.length, errors.join(' '))
+      }
+    }
     permutation(
       variants.filter((v) => v.variantId != null).map((v) => v.variantId),
       data.variants
@@ -503,7 +546,7 @@ export async function saveProduct(
         'This size and variation combination already exists.',
       )
       combinations.add(key)
-      if (v.variantId == null)
+      if (v.variantId == null && old.status !== 'Draft')
         requireValue(
           !flag(v.isAvailable) && !flag(v.isDefault),
           'New configurations must first be saved with sales disabled.',
@@ -763,6 +806,41 @@ export async function saveProduct(
         'INSERT INTO MENU_ITEM_IMAGE(MenuItemID,ImageID,IsPrimary,DisplayOrder) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE IsPrimary=VALUES(IsPrimary),DisplayOrder=VALUES(DisplayOrder)',
         [item, img, +(img === imageId), i + 1],
       )
+    if (old.status === 'Draft' && p.status === 'Active' && body.positions) {
+      for (const [scope, position] of Object.entries(body.positions)) {
+        const category = Number(scope)
+        requireValue(
+          (scope === '0' || assigned.includes(category)) &&
+            typeof position === 'number' &&
+            Number.isSafeInteger(position) &&
+            position > 0,
+          'Check menu positions.',
+        )
+        const table = category ? 'MENU_ITEM_CATEGORY' : 'MENU_ITEM',
+          where = category ? ' AND CategoryID=' + category : ''
+        const ids = (
+          await rows(
+            db,
+            'SELECT MenuItemID id FROM ' +
+              table +
+              " WHERE MenuItemID IN (SELECT MenuItemID FROM MENU_ITEM WHERE Status IN ('Active','Inactive'))" +
+              where +
+              ' ORDER BY DisplayOrder,MenuItemID',
+          )
+        )
+          .map((r) => r.id)
+          .filter((id) => id !== item)
+        ids.splice(position - 1, 0, item)
+        for (const [index, id] of ids.entries())
+          await db.execute(
+            'UPDATE ' +
+              table +
+              ' SET DisplayOrder=? WHERE MenuItemID=?' +
+              where,
+            [index + 1, id],
+          )
+      }
+    }
     await bump(db, sensitive)
     const result = await revisions(db)
     await db.commit()

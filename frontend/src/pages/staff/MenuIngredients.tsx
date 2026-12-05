@@ -18,11 +18,13 @@ export function MenuIngredients({
   draft,
   catalog,
   change,
+  create,
   recipe,
 }: {
   draft: Draft
   catalog: Catalog
   change: (d: Draft) => void
+  create?: (index: number) => void
   recipe: boolean
 }) {
   const [variant, select] = useState(0)
@@ -82,6 +84,37 @@ export function MenuIngredients({
         </label>
       )}
       <div className="section-actions">
+        {recipe && create && (
+          <button type="button" onClick={() => create(index)}>
+            ＋ Create new ingredient
+          </button>
+        )}{' '}
+        {recipe && create && index > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              if (
+                !rows.length ||
+                confirm('Replace this recipe with a copy of the first?')
+              )
+                change({
+                  ...draft,
+                  variants: draft.variants.map((x, i) =>
+                    i === index
+                      ? {
+                          ...x,
+                          recipe: draft.variants[0].recipe.map((r) => ({
+                            ...r,
+                          })),
+                        }
+                      : x,
+                  ),
+                })
+            }}
+          >
+            Copy first recipe
+          </button>
+        )}
         <h3>{recipe ? 'Standard Recipe' : 'Allowed Modifications'}</h3>
         <button
           type="button"

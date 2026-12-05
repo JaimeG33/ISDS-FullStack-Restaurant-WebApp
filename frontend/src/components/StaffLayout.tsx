@@ -4,12 +4,13 @@ import { navigate } from '../lib/router'
 import { useStore } from '../state/store'
 import { Logo } from './ui'
 
-export type StaffSection = 'orders' | 'sales' | 'menu' | 'inventory' | 'reports'
+export type StaffSection = 'orders' | 'sales' | 'menu' | 'setup' | 'inventory' | 'reports'
 
 const links: { id: StaffSection; label: string; managerOnly: boolean }[] = [
   { id: 'orders', label: 'Active orders', managerOnly: false },
   { id: 'sales', label: 'Past sales', managerOnly: true },
   { id: 'menu', label: 'Menu', managerOnly: true },
+  { id:'setup',label:'Menu Setup',managerOnly:true },
   { id: 'inventory', label: 'Inventory', managerOnly: true },
   { id: 'reports', label: 'Reports', managerOnly: true },
 ]
@@ -30,7 +31,7 @@ export function StaffLayout({ active, children, identity, operational = false }:
         </a>
         <nav className="staff__nav" aria-label="Staff">
           {links
-            .filter((l) => isManager || !l.managerOnly)
+            .filter((l) => (l.id!=='setup'||operational)&&(isManager || !l.managerOnly))
             .map((l) => (
               <a key={l.id} href={`#/staff/${l.id}`} aria-current={l.id === active ? 'page' : undefined}>
                 {l.label}

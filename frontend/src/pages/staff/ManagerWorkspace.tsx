@@ -1,6 +1,13 @@
 import { AccountApiError } from '../../auth/AccountApiError'
-import { clearInventoryCaches, type InventoryRequest } from '../../state/inventory-cache'
-import { cachedRead, clearManager, invalidateManager } from '../../state/manager-cache'
+import {
+  clearInventoryCaches,
+  type InventoryRequest,
+} from '../../state/inventory-cache'
+import {
+  cachedRead,
+  clearManager,
+  invalidateManager,
+} from '../../state/manager-cache'
 import { useMemo, useEffect, useState } from 'react'
 import { useAuth } from '../../auth/AuthProvider'
 import {
@@ -24,21 +31,31 @@ export function ManagerWorkspace({
   const [identity, setIdentity] = useState<Identity>()
   const [error, setError] = useState('')
   const request: ManagerRequest = useMemo(() => {
-    const send: ManagerRequest = async <T,>(path: string, body?: object, options?: { signal?: AbortSignal }) => {
+    const send: ManagerRequest = async <T,>(
+      path: string,
+      body?: object,
+      options?: { signal?: AbortSignal },
+    ) => {
       const load = () =>
-        accountRequest<T>(
-          '/api/manager/' + path,
-          { ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}), signal: options?.signal },
-        )
+        accountRequest<T>('/api/manager/' + path, {
+          ...(body ? { method: 'POST', body: JSON.stringify(body) } : {}),
+          signal: options?.signal,
+        })
       try {
         if (!body && ['session', 'menu/overview', 'menu/images'].includes(path))
           return await cachedRead(accountRequest, path, load)
         const value = await load()
-        if (body && path === 'inventory') invalidateManager(accountRequest, ['menu/overview', 'menu/ingredients'])
+        if (body && path === 'inventory')
+          invalidateManager(accountRequest, [
+            'menu/overview',
+            'menu/ingredients',
+          ])
+        if (body && path === 'menu/setup') clearInventoryCaches()
         if (body && path.startsWith('menu/')) clearManager(accountRequest)
         return value
       } catch (e) {
-        if (e instanceof AccountApiError && [401, 403].includes(e.status)) clearInventoryCaches()
+        if (e instanceof AccountApiError && [401, 403].includes(e.status))
+          clearInventoryCaches()
         if (!options?.signal?.aborted) clearManager(accountRequest)
         throw e
       }
@@ -63,6 +80,7 @@ export function ManagerWorkspace({
   }, [accountRequest])
   const title = {
     menu: 'Alter Menu',
+    setup: 'Menu Setup',
     inventory: 'Inventory',
     sales: 'Past sales',
     reports: 'Reports',
@@ -82,8 +100,8 @@ export function ManagerWorkspace({
     <StaffLayout active={section} operational identity={identity}>
       <StaffHeader title={title} />
       <div className="manager-panel">
-        {section === 'menu' ? (
-          <ManagerMenu request={request} />
+        {section === 'menu' || section === 'setup' ? (
+          <ManagerMenu request={request} setup={section === 'setup'} />
         ) : section === 'inventory' ? (
           <ManagerInventory request={request} />
         ) : (
