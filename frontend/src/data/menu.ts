@@ -58,6 +58,7 @@ export interface MenuItem {
   prepSeconds: number
   tags: string[] // allergens / diet notes shown on the card
   allergens: string[]
+  gallery?:{src:string;thumb:string;alt:string}[]
   fullPhoto?:string
   photo: string
   badge?: 'Popular'

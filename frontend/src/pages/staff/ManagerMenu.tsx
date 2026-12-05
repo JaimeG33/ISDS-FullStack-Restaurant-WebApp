@@ -18,6 +18,7 @@ type Product = {
 }
 type Recipe = { ingredientId: number; quantityRequired: string }
 export type Variant = {
+  configurationImageId?: number | null
   sizeId?: number | null
   variationId?: number | null
   calories?: number | null
@@ -235,6 +236,7 @@ export function ManagerMenu({
       if (!d.products.length) throw Error('Product unavailable.')
       setCatalog({ ...d, ...stock })
       jump(0)
+      if (setup && d.products[0].status !== 'Draft') show(3)
       place({})
       updateDraft({
         sizes: d.sizes,
@@ -279,6 +281,7 @@ export function ManagerMenu({
   }
   const reposition = (from: number, to: number) =>
     order({ ...orders, [filter]: move(ids, from, to) })
+  const guided = setup && draft?.product.status === 'Draft'
   const alert = error && <p role="alert">{error}</p>
   return (
     <div className="alter">
@@ -479,7 +482,7 @@ export function ManagerMenu({
       {catalog && draft && (
         <dialog
           ref={dialog}
-          className={setup ? 'setupDialog' : ''}
+          className={guided ? 'setupDialog' : ''}
           aria-label="Edit product"
           onCancel={(e) => {
             e.preventDefault()
@@ -502,7 +505,7 @@ export function ManagerMenu({
                   positions,
                   product: {
                     ...draft.product,
-                    status: setup
+                    status: guided
                       ? publish
                         ? 'Active'
                         : 'Draft'
@@ -546,10 +549,12 @@ export function ManagerMenu({
                 setCatalog(undefined)
                 if (setup) {
                   confirmSave(
-                    publish
-                      ? draft.product.name +
+                    !guided
+                      ? draft.product.name + ' updated.'
+                      : publish
+                        ? draft.product.name +
                           ' published. Check Menu for availability.'
-                      : draft.product.name + ' saved as a draft.',
+                        : draft.product.name + ' saved as a draft.',
                   )
                   reload((n) => n + 1)
                   await refresh()
@@ -597,7 +602,7 @@ export function ManagerMenu({
               >
                 ×
               </button>
-              {setup && (
+              {guided && (
                 <>
                   <h2>{draft.product.name} · Draft</h2>
                   <div className="bar">
@@ -615,7 +620,7 @@ export function ManagerMenu({
                   {alert}
                 </>
               )}
-              {setup && step < 4 && (
+              {guided && step < 4 && (
                 <aside className="setupPreview">
                   <strong>Customer preview</strong>
                   {draft.imageId && (
@@ -638,7 +643,7 @@ export function ManagerMenu({
                   ))}
                 </aside>
               )}
-              <div className="pair wizard" hidden={setup && step !== 0}>
+              <div className="pair wizard" hidden={guided && step !== 0}>
                 <MenuPhotos
                   item={draft.product.menuItemId!}
                   photos={catalog.images}
@@ -692,7 +697,7 @@ export function ManagerMenu({
                       }
                     />
                   </label>
-                  {!setup && (
+                  {!guided && (
                     <label>
                       <input
                         type="checkbox"
@@ -754,7 +759,7 @@ export function ManagerMenu({
                   </label>
                 </div>
               </div>
-              <div className="wizard" hidden={setup && step !== 1}>
+              <div className="wizard" hidden={guided && step !== 1}>
                 <h3>Sizes and prices</h3>
                 <div className="bar">
                   {draft.variants.map((v, i) => (
@@ -778,7 +783,7 @@ export function ManagerMenu({
                       />
                     </label>
                   ))}
-                  {!setup && (
+                  {!guided && (
                     <button className="btn btn--primary">Save Changes</button>
                   )}
                   <button type="button" onClick={close}>
@@ -786,15 +791,18 @@ export function ManagerMenu({
                   </button>
                 </div>
               </div>
-              {!setup && alert}
-              <details open={setup && step === 4} hidden={setup && step !== 4}>
+              {!guided && alert}
+              <details
+                open={guided && step === 4}
+                hidden={guided && step !== 4}
+              >
                 <summary>Customer preview</summary>
                 <section
                   className="card pad-20 stack-10"
                   aria-label="Customer preview"
                 >
                   <h2>Customer preview</h2>
-                  {!setup && draft.product.status !== 'Active' && (
+                  {!guided && draft.product.status !== 'Active' && (
                     <strong>Hidden while inactive</strong>
                   )}
                   {draft.imageId && (
@@ -835,7 +843,7 @@ export function ManagerMenu({
                     })}
                 </section>
               </details>
-              {setup && step === 4 && (
+              {guided && step === 4 && (
                 <section className="setupBox">
                   <h3>Review and publish</h3>
                   <p>
@@ -894,13 +902,13 @@ export function ManagerMenu({
               )}
               <div
                 className="wizard"
-                hidden={setup && ![1, 2, 3].includes(step)}
+                hidden={guided && ![1, 2, 3].includes(step)}
               >
                 <div className="bar">
                   {tabs.map((t, i) => (
                     <button
                       type="button"
-                      hidden={setup && (step !== 1 || i > 1)}
+                      hidden={guided && (step !== 1 || i > 1)}
                       key={t}
                       aria-pressed={tab === i}
                       onClick={() => show(i)}
@@ -911,6 +919,57 @@ export function ManagerMenu({
                 </div>
                 {(tab === 0 || tab === 1) && (
                   <MenuOptions
+                    renderPhoto={(index) => {
+                      if(!catalog.variants.some(v=>'configurationImageId' in v))return <p>Configuration photos need the database photo update. The main photo and gallery are available.</p>
+                      const v = draft.variants[index]
+                      return (
+                        <details className="ingredient-row" key={index}>
+                          <summary>
+                            Configuration photo · {v.name} ·{' '}
+                            {v.configurationImageId
+                              ? 'Custom'
+                              : 'Uses main photo'}
+                          </summary>
+                          <p>
+                            Choose or upload a photo for this combination.
+                            Customers see it when they select {v.name}. The menu
+                            card keeps its main photo.
+                          </p>
+                          <MenuPhotos
+                            override
+                            item={draft.product.menuItemId!}
+                            photos={catalog.images}
+                            pool={draft.imageIds}
+                            primary={v.configurationImageId ?? null}
+                            request={request}
+                            busy={busy}
+                            onBusy={lock}
+                            onError={setError}
+                            change={(imageIds, id, photo) => {
+                              if (photo)
+                                setCatalog({
+                                  ...catalog,
+                                  images: [
+                                    ...catalog.images.filter(
+                                      (i) => i.imageId !== photo.imageId,
+                                    ),
+                                    photo,
+                                  ],
+                                })
+                              setDraft({
+                                ...draft,
+                                imageIds,
+                                imageId: draft.imageId ?? imageIds[0] ?? null,
+                                variants: replace(draft.variants, index, {
+                                  ...v,
+                                  configurationImageId: id,
+                                }),
+                              })
+                            }}
+                          />
+                        </details>
+                      )
+                    }}
                     key={draft.product.menuItemId}
                     draft={draft}
                     change={setDraft}
@@ -923,12 +982,12 @@ export function ManagerMenu({
                     draft={draft}
                     catalog={catalog}
                     change={setDraft}
-                    create={setup ? add : undefined}
+                    create={guided ? add : undefined}
                     recipe={tab === 3}
                   />
                 )}
               </div>
-              {setup && inline !== undefined && (
+              {guided && inline !== undefined && (
                 <IngredientForm
                   existing={catalog.ingredients.map((g) => ({
                     id: g.ingredientId,
@@ -978,7 +1037,7 @@ export function ManagerMenu({
                   }
                 />
               )}
-              {setup && inline === undefined && (
+              {guided && inline === undefined && (
                 <div className="bar setupActions">
                   {error && <p>{error}</p>}
                   <button type="submit">Save draft</button>

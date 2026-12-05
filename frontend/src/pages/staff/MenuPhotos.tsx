@@ -7,6 +7,7 @@ export type Photo = {
   preview?: string
 }
 export function MenuPhotos({
+  override = false,
   item,
   photos,
   pool,
@@ -17,6 +18,7 @@ export function MenuPhotos({
   onBusy,
   onError,
 }: {
+  override?: boolean
   item: number
   photos: Photo[]
   pool: number[]
@@ -134,6 +136,11 @@ export function MenuPhotos({
           type="button"
           disabled={primary === null}
           onClick={() => {
+            if (override) {
+              change(pool, null)
+              show(null)
+              return
+            }
             if (
               confirm(
                 'Remove this photo from this product’s pool? Other uses will be preserved.',
@@ -144,7 +151,7 @@ export function MenuPhotos({
             }
           }}
         >
-          Remove photo
+          {override ? 'Use main photo' : 'Remove photo'}
         </button>
         <label
           className="file-button"
@@ -213,7 +220,9 @@ export function MenuPhotos({
             >
               <img src={photo.preview ?? photo.assetPath} alt="" />
               <span>{photo.altText || 'Photo ' + photo.imageId}</span>
-              {primary === photo.imageId && <strong>Primary</strong>}
+              {primary === photo.imageId && (
+                <strong>{override ? 'Selected' : 'Primary'}</strong>
+              )}
             </button>
           ))}
           {!(picker === 'assigned'

@@ -20,3 +20,11 @@ test('catalog selects only an explicitly approved image origin',()=>{
  assert.equal(parseCatalog(payload,[],'https://media.example.com').items[0].photo,payload.images[0].assetPath)
  assert.equal(parseCatalog(payload,[],'https://elsewhere.example.com').items[0].photo,'/images/placeholder.svg')
 })
+test('configuration photos follow the selected option and keep the primary card photo',()=>{
+ const variants=[1,2,3].map(n=>({menuItemId:1,variantId:n,name:String(n),price:'4.49',basePrepSeconds:60,isDefault:+(n===2),isAvailable:1,configurationImageId:n===1?null:n}))
+ const payload={formatVersion:1,catalogKey:'public_catalog',catalogVersion:'1',products:[{menuItemId:1,name:'Shake',category:'Drinks',description:''}],variants,ingredients:[{ingredientId:1,isActive:1}],recipes:variants.map(v=>({variantId:v.variantId,ingredientId:1,quantityRequired:'1.000'})),modifications:[],images:[1,2,3].map(imageId=>({imageId,isActive:1,assetPath:'/images/'+imageId+'.jpg'})),productImages:[1,2].map(imageId=>({menuItemId:1,imageId,isPrimary:+(imageId===1)})),uiImages:[]}
+ const item=parseCatalog(payload).items[0]
+ assert.equal(item.photo,'/images/1.jpg')
+ assert.equal(item.gallery?.length,2)
+ assert.deepEqual(item.variants?.map(v=>v.fullPhoto),['/images/1.jpg','/images/2.jpg','/images/1.jpg'])
+})

@@ -5,7 +5,7 @@ export const catalogQueries = {
   products: "SELECT MenuItemID AS menuItemId, Name AS name, Description AS description, Category AS category, DisplayOrder AS displayOrder, Status AS status FROM MENU_ITEM WHERE Status = 'Active' ORDER BY DisplayOrder,MenuItemID",
   categories:'SELECT CategoryID id,CategoryName name FROM MENU_CATEGORY WHERE IsActive=1 ORDER BY DisplayOrder,CategoryID',
   memberships:'SELECT MenuItemID menuItemId,CategoryID categoryId,DisplayOrder displayOrder FROM MENU_ITEM_CATEGORY ORDER BY DisplayOrder,MenuItemID',
-  variants: 'SELECT VariantID AS variantId, MenuItemID AS menuItemId, VariantName AS name, CAST(Price AS CHAR) AS price, SizeID AS sizeId, VariationID AS variationId, Calories AS calories, Description AS optionDescription, BasePrepSeconds AS basePrepSeconds, IsDefault AS isDefault, IsAvailable AS isAvailable, DisplayOrder AS displayOrder FROM MENU_ITEM_VARIANT ORDER BY MenuItemID, DisplayOrder, VariantID',
+  variants: 'SELECT VariantID AS variantId, ConfigurationImageID AS configurationImageId, MenuItemID AS menuItemId, VariantName AS name, CAST(Price AS CHAR) AS price, SizeID AS sizeId, VariationID AS variationId, Calories AS calories, Description AS optionDescription, BasePrepSeconds AS basePrepSeconds, IsDefault AS isDefault, IsAvailable AS isAvailable, DisplayOrder AS displayOrder FROM MENU_ITEM_VARIANT ORDER BY MenuItemID, DisplayOrder, VariantID',
   sizes:'SELECT SizeID sizeId,MenuItemID menuItemId,SizeName name,DisplayOrder displayOrder FROM MENU_ITEM_SIZE ORDER BY MenuItemID,DisplayOrder,SizeID',
   variations:'SELECT VariationID variationId,MenuItemID menuItemId,VariationName name,DisplayOrder displayOrder FROM MENU_ITEM_VARIATION ORDER BY MenuItemID,DisplayOrder,VariationID',
   ingredients: 'SELECT IngredientID AS ingredientId, Name AS name, UsageUnit AS usageUnit, AllergenInfo AS allergenInfo, IsActive AS isActive FROM INGREDIENT ORDER BY IngredientID',
@@ -15,6 +15,15 @@ export const catalogQueries = {
   productImages: 'SELECT MenuItemID AS menuItemId, ImageID AS imageId, IsPrimary AS isPrimary, DisplayOrder AS displayOrder FROM MENU_ITEM_IMAGE ORDER BY MenuItemID, DisplayOrder, ImageID',
   uiImages: 'SELECT ImageRole AS imageRole, ImageID AS imageId FROM UI_IMAGE_ASSIGNMENT ORDER BY ImageRole',
 } as const
+
+// During rollout the owner may apply the optional photo column after the application.
+export async function readCatalogRows(sql:string,read:(statement:string)=>Promise<RowDataPacket[]>){
+  const field='ConfigurationImageID AS configurationImageId, '
+  try{return await read(sql)}catch(error){
+    if(!sql.includes(field)||(error as {code?:string}).code!=='ER_BAD_FIELD_ERROR'||!String(error).includes('ConfigurationImageID'))throw error
+    return read(sql.replace(field,''))
+  }
+}
 
 export async function queryFullCatalog(connection: PoolConnection) {
   await connection.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ')
@@ -27,8 +36,7 @@ export async function queryFullCatalog(connection: PoolConnection) {
     if (versions.length !== 1 || !/^\d+$/.test(versions[0].version)) throw new Error('Invalid catalog version')
     const data = {} as Record<keyof typeof catalogQueries, RowDataPacket[]>
     for (const key of Object.keys(catalogQueries) as (keyof typeof catalogQueries)[]) {
-      const [rows] = await connection.query<RowDataPacket[]>({ sql: catalogQueries[key], timeout: 5000 })
-      data[key] = rows
+      data[key] = await readCatalogRows(catalogQueries[key],async sql=>(await connection.query<RowDataPacket[]>({sql,timeout:5000}))[0])
     }
     // Only expose associations belonging to public products and their variants.
     const products = new Set(data.products.map(row => row.menuItemId))

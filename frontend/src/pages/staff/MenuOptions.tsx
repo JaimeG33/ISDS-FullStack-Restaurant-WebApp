@@ -4,10 +4,12 @@ import type { Draft, Variant } from './ManagerMenu'
 export function MenuOptions({
   draft,
   change,
+  renderPhoto,
   dimension,
 }: {
   draft: Draft
   change: (d: Draft) => void
+  renderPhoto: (index: number) => import('react').ReactNode
   dimension: 'sizes' | 'variations'
 }) {
   const [selected, select] = useState(0),
@@ -247,6 +249,8 @@ export function MenuOptions({
               </label>
             </div>
           )}
+          {variant &&
+            renderPhoto(Math.min(selected, draft.variants.length - 1))}
           <details className="ingredient-row">
             <summary>Add a sellable configuration</summary>
             <div className="field-grid">

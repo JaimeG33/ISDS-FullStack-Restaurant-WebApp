@@ -5,7 +5,7 @@ import {
 import type { PoolConnection, RowDataPacket } from 'mysql2/promise'
 import { commitUploadAssets } from './menu-media.js'
 import { parseCatalog } from '../../frontend/src/data/catalog.js'
-import { catalogQueries } from './full-catalog.js'
+import { catalogQueries,readCatalogRows } from './full-catalog.js'
 import { ManagerConflict, ManagerInputError } from './manager-inventory.js'
 
 async function ingredientsWithStock(connection: PoolConnection) {
@@ -63,11 +63,7 @@ async function snapshot(db: DB, item?: number) {
           ' ORDER BY',
       )
     }
-    data[key] = await rows(
-      db,
-      sql,
-      Array((sql.match(/[?]/g) || []).length).fill(item),
-    )
+    data[key] = await readCatalogRows(sql,statement=>rows(db,statement,Array((sql.match(/[?]/g)||[]).length).fill(item)))
   }
   const categories = await rows(
     db,
@@ -791,6 +787,22 @@ export async function saveProduct(
         ).length > 0,
         'An image is not available.',
       )
+    for (const v of variants) {
+      const prior =
+        data.variants.find((row) => row.variantId === v.variantId)
+          ?.configurationImageId ?? null
+      const image =
+        v.configurationImageId === undefined ? prior : v.configurationImageId
+      requireValue(
+        image === null || (id(image) && pool.includes(image)),
+        'Choose an assigned configuration photo or clear the override before removing its photo.',
+      )
+      if (image !== prior)
+        await db.execute(
+          'UPDATE MENU_ITEM_VARIANT SET ConfigurationImageID=? WHERE MenuItemID=? AND VariantID=?',
+          [image, item, v.variantId],
+        )
+    }
     for (const oldImage of data.productImages)
       if (!pool.includes(oldImage.imageId))
         await db.execute(

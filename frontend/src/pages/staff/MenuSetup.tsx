@@ -2,7 +2,15 @@ import { useState, useEffect } from 'react'
 import type { ManagerRequest } from './ManagerWorkspace'
 import './setup.css'
 type Revision = { version: string; presentationVersion: string }
-type Entry = { id: number; name: string; state: string }
+type Entry = {
+  unit?: string
+  buy?: string
+  factor?: string
+  allergy?: string
+  id: number
+  name: string
+  state: string
+}
 type Data = Revision & {
   items: Entry[]
   ingredients: Entry[]
@@ -161,7 +169,55 @@ const actions = [
   ['◇', 'New ingredient', 'Define units, allergens and opening stock.'],
   ['−', 'Remove content', 'Check dependencies before retiring an item.'],
   ['↺', 'Drafts & archive', 'Finish a draft or restore archived content.'],
+  [
+    '✎',
+    'Edit recipes & ingredients',
+    'Change existing recipes, configuration photos, purchase conversions and allergens.',
+  ],
 ]
+function Conversion({
+  item,
+  save,
+}: {
+  item: Entry
+  save: (body: object) => void
+}) {
+  const [buy, setBuy] = useState(item.buy ?? ''),
+    [factor, setFactor] = useState(String(Number(item.factor))),
+    [allergy, setAllergy] = useState(item.allergy ?? '')
+  return (
+    <details>
+      <summary>Edit ingredient</summary>
+      <label>
+        Purchase unit
+        <input value={buy} onChange={(e) => setBuy(e.target.value)} />
+      </label>
+      <label>
+        How many {item.unit} units are in one {buy || 'purchase'}?
+        <input
+          inputMode="decimal"
+          value={factor}
+          onChange={(e) => setFactor(e.target.value)}
+        />
+      </label>
+      <label>
+        Allergens
+        <input value={allergy} onChange={(e) => setAllergy(e.target.value)} />
+      </label>
+      <p>
+        This conversion applies to future restocks. Current stock, past
+        movements and quantities per recipe stay in {item.unit} units.
+      </p>
+      <button
+        onClick={() =>
+          save({ action: 'conversion', id: item.id, buy, factor, allergy })
+        }
+      >
+        Save ingredient changes
+      </button>
+    </details>
+  )
+}
 export function MenuSetup({
   request,
   categories,
@@ -224,7 +280,7 @@ export function MenuSetup({
       x.name.toLowerCase().includes(query.toLowerCase()) &&
       (page === 3
         ? ['Draft', 'Archived'].includes(x.state)
-        : x.state !== 'Archived'),
+        : x.state !== 'Archived' && (page !== 4 || x.state !== 'Draft')),
   )
   return (
     <fieldset disabled={busy} className="setup">
@@ -331,12 +387,19 @@ export function MenuSetup({
                       {!!linked.length && (
                         <p>
                           Used by {linked.map((i) => i.name).join(', ')}.{' '}
-                          {blocked &&
+                          {page !== 4 &&
+                            blocked &&
                             'Remove working recipe and customization links before archiving.'}
                         </p>
                       )}
                     </div>
-                    {page === 3 && !restore ? (
+                    {page === 4 ? (
+                      x.kind === 'item' ? (
+                        <button onClick={() => open(x.id)}>Edit recipe</button>
+                      ) : (
+                        <Conversion item={x} save={send} />
+                      )
+                    ) : page === 3 && !restore ? (
                       <button onClick={() => open(x.id)}>Resume draft</button>
                     ) : (
                       <button

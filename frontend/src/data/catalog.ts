@@ -39,6 +39,7 @@ export function parseCatalog(input: unknown, shortages:number[] = [], mediaOrigi
   }
   const items = rows('products').map(product => {
     const productId = id(product.menuItemId)
+    const gallery=links.filter(l=>l.menuItemId===product.menuItemId).map(l=>({src:image(l.imageId),thumb:image(l.imageId,true),alt:String(images.find(a=>a.imageId===l.imageId)?.altText||product.name)}))
     const base: MenuItem = { id: productId, name: text(product.name), shortName: text(product.name), description: product.description === null ? '' : text(product.description), category: text(product.category), price: 0, prepSeconds: 0, tags: [], allergens: ['Information not provided'], fullPhoto:image(links.find(row => row.menuItemId === product.menuItemId && row.isPrimary === 1)?.imageId),
       photo: image(links.find(row => row.menuItemId === product.menuItemId && row.isPrimary === 1)?.imageId,true), catalogVersion: data.catalogVersion as string }
     try {
@@ -55,7 +56,8 @@ export function parseCatalog(input: unknown, shortages:number[] = [], mediaOrigi
           for (const row of recipe) {
             if (decimal(row.quantityRequired) <= 0 || !ingredients.some(i => i.ingredientId === row.ingredientId && i.isActive === 1)) throw new Error('Invalid ingredient')
           }
-          const item: MenuItem = { ...base, sizeId:variant.sizeId as number|null, variationId:variant.variationId as number|null,variantId, variantName: text(variant.name), price, prepSeconds: number(variant.basePrepSeconds), soldOut: !flag(variant.isAvailable) || shortages.includes(Number(variantId)), availabilityLabel: flag(variant.isAvailable) ? 'Out of stock' : 'Temporarily unavailable', removables: [], extras: [] }
+          const override=links.find(l=>l.menuItemId===product.menuItemId&&l.imageId===variant.configurationImageId)
+          const item: MenuItem = { ...base, ...(override?{fullPhoto:image(override.imageId),photo:image(override.imageId,true)}:{}),sizeId:variant.sizeId as number|null, variationId:variant.variationId as number|null,variantId, variantName: text(variant.name), price, prepSeconds: number(variant.basePrepSeconds), soldOut: !flag(variant.isAvailable) || shortages.includes(Number(variantId)), availabilityLabel: flag(variant.isAvailable) ? 'Out of stock' : 'Temporarily unavailable', removables: [], extras: [] }
           for (const rule of selectedRules) {
             const ingredient = ingredients.find(row => row.ingredientId === rule.ingredientId && row.isActive === 1)
             if (!ingredient) throw new Error('Missing ingredient')
@@ -79,7 +81,7 @@ export function parseCatalog(input: unknown, shortages:number[] = [], mediaOrigi
       const available = configured.filter(row=>!row.soldOut)
       const pool = available.length ? available : configured
       const selected = pool.find(row=>row.variantId===String(preferred)) ?? pool[0]
-      return { ...selected, price: Math.min(...pool.map(row=>row.price)), soldOut: !available.length,
+      return { ...selected,gallery,photo:base.photo,fullPhoto:base.fullPhoto, price: Math.min(...pool.map(row=>row.price)), soldOut: !available.length,
         availabilityLabel: pool.some(v=>v.availabilityLabel==='Out of stock') ? 'Out of stock' : 'Temporarily unavailable',
         defaultVariantId: selected.variantId, variants: configured,
         sizeChoices:((data.sizes??[]) as Row[]).filter(s=>s.menuItemId===product.menuItemId).map(s=>({id:s.sizeId as number,name:s.name as string})),

@@ -45,6 +45,8 @@ function ModalBody({
     existing?.size ?? product.defaultVariantId,
   )
   const item = product.variants?.find((v) => v.variantId === size) ?? product
+  const [photo,choosePhoto]=useState<string>()
+  const currentPhoto=photo??item.fullPhoto??item.photo
   const [qty, setQty] = useState(existing?.qty ?? 1)
   const dialogRef = useRef<HTMLDivElement>(null)
 
@@ -113,9 +115,10 @@ function ModalBody({
               e.currentTarget.src = '/images/placeholder.svg'
             }}
             className="modal__photo"
-            src={item.fullPhoto??item.photo}
-            alt={item.name}
+            src={currentPhoto}
+            alt={product.gallery?.find(p=>p.src===currentPhoto)?.alt??item.name}
           />
+          {(product.gallery?.length??0)>1&&<div className="product-gallery" role="group" aria-label="Product photos">{product.gallery?.map((p,i)=><button key={i} type="button" aria-label={'View photo '+(i+1)+' '+p.alt} aria-pressed={currentPhoto===p.src} onClick={()=>choosePhoto(p.src)}><img src={p.thumb} alt=""/></button>)}</div>}
           {item.allergens.length > 0 && (
             <div className="stack-8">
               <p className="eyebrow">Allergens</p>
@@ -225,7 +228,7 @@ function ModalBody({
                                   (v) => (v[other] ?? 0) === (item[other] ?? 0),
                                 ) ?? matches[0]
                               if (target) {
-                                setSize(target.variantId)
+                                choosePhoto(undefined);setSize(target.variantId)
                                 setRemoved([])
                                 setExtras({})
                               }
@@ -250,7 +253,7 @@ function ModalBody({
                     disabled={s.available === false}
                     key={s.id}
                     onClick={() => {
-                      setSize(s.id)
+                      choosePhoto(undefined);setSize(s.id)
                       setRemoved([])
                       setExtras({})
                     }}

@@ -55,7 +55,7 @@ export async function setup(
       )
       const ingredients = await rows(
         db,
-        "SELECT IngredientID id,Name name,IF(IsActive,'Active','Archived') state FROM INGREDIENT ORDER BY Name",
+        "SELECT IngredientID id,Name name,UsageUnit unit,PurchaseUnit buy,UsageUnitsPerPurchase factor,AllergenInfo allergy,IF(IsActive,'Active','Archived') state FROM INGREDIENT ORDER BY Name",
       )
       const links = await rows(
         db,
@@ -100,6 +100,28 @@ export async function setup(
       await db.execute(
         "INSERT INTO MENU_ITEM_VARIANT(VariantID,MenuItemID,VariantName,Price,BasePrepSeconds,IsDefault,IsAvailable,DisplayOrder) SELECT COALESCE(MAX(VariantID),0)+1,?,'Standard',0,0,1,0,1 FROM MENU_ITEM_VARIANT",
         [created],
+      )
+    } else if (action === 'conversion') {
+      need(
+        typeof id === 'number' && Number.isSafeInteger(id),
+        'Choose an ingredient.',
+      )
+      opening(input.factor, '0')
+      const buy = field(input.buy, 30),
+        allergy = input.allergy ? field(input.allergy, 255) : null
+      need(
+        (
+          await rows(
+            db,
+            'SELECT IngredientID FROM INGREDIENT WHERE IngredientID=? AND IsActive=1',
+            [id],
+          )
+        ).length > 0,
+        'Choose an active ingredient.',
+      )
+      await db.execute(
+        'UPDATE INGREDIENT SET PurchaseUnit=?,UsageUnitsPerPurchase=?,AllergenInfo=? WHERE IngredientID=?',
+        [buy, String(input.factor), allergy, id],
       )
     } else if (action === 'ingredient') {
       const name = field(input.name, 150),
