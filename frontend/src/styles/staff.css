@@ -244,3 +244,8 @@ select.field__input { appearance: auto; }
 .inventory-history-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .inventory-correction-warning { grid-column: 1 / -1; border: 1px solid var(--warn); border-radius: 8px; padding: 12px; font-size: 14px; }
 .inventory-correction-warning button { margin-top: 8px; }
+
+.accounts-tools { padding: 0 24px 12px; }
+.account-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 16px 24px; border-top: 1px solid #dce1e6; }
+.account-row > div { flex: 1 1 220px; overflow-wrap: anywhere; }
+.account-row > span { min-width: 90px; }

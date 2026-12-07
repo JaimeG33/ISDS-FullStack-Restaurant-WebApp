@@ -4,7 +4,7 @@ import { navigate } from '../lib/router'
 import { useStore } from '../state/store'
 import { Logo } from './ui'
 
-export type StaffSection = 'orders' | 'sales' | 'menu' | 'setup' | 'inventory' | 'reports'
+export type StaffSection = 'orders' | 'sales' | 'menu' | 'setup' | 'inventory' | 'reports' | 'accounts'
 
 const links: { id: StaffSection; label: string; managerOnly: boolean }[] = [
   { id: 'orders', label: 'Active orders', managerOnly: false },
@@ -13,6 +13,7 @@ const links: { id: StaffSection; label: string; managerOnly: boolean }[] = [
   { id:'setup',label:'Menu Setup',managerOnly:true },
   { id: 'inventory', label: 'Inventory', managerOnly: true },
   { id: 'reports', label: 'Reports', managerOnly: true },
+  { id: 'accounts', label: 'Accounts', managerOnly: true },
 ]
 
 /** Navy sidebar + main area shared by E2–E7. Cooks only see the order queue. */
@@ -31,7 +32,7 @@ export function StaffLayout({ active, children, identity, operational = false }:
         </a>
         <nav className="staff__nav" aria-label="Staff">
           {links
-            .filter((l) => (l.id!=='setup'||operational)&&(isManager || !l.managerOnly))
+            .filter((l) => (operational || (l.id !== 'setup' && l.id !== 'accounts'))&&(isManager || !l.managerOnly))
             .map((l) => (
               <a key={l.id} href={`#/staff/${l.id}`} aria-current={l.id === active ? 'page' : undefined}>
                 {l.label}

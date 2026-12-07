@@ -1,3 +1,4 @@
+import { ManagerAccounts } from './ManagerAccounts'
 import { AccountApiError } from '../../auth/AccountApiError'
 import {
   clearInventoryCaches,
@@ -84,6 +85,7 @@ export function ManagerWorkspace({
     inventory: 'Inventory',
     sales: 'Past sales',
     reports: 'Reports',
+    accounts: 'Accounts',
   }[section]
   if (!identity)
     return (
@@ -104,6 +106,8 @@ export function ManagerWorkspace({
           <ManagerMenu request={request} setup={section === 'setup'} />
         ) : section === 'inventory' ? (
           <ManagerInventory request={request} />
+        ) : section === 'accounts' ? (
+          <ManagerAccounts request={request} />
         ) : (
           <ManagerSales request={request} reports={section === 'reports'} />
         )}
