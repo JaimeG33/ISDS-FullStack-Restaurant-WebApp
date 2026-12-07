@@ -4,6 +4,7 @@ import type { PoolConnection, RowDataPacket } from 'mysql2/promise'
 const nextStatus = new Map([
   ['Received', 'Preparing'],
   ['Preparing', 'Ready'],
+  ['Ready', 'Picked up'],
 ])
 
 export async function kitchenRequest(connection: PoolConnection, subject: string, method: string, path: string, body?: string) {
@@ -44,10 +45,10 @@ export async function kitchenRequest(connection: PoolConnection, subject: string
   try { input = JSON.parse(body ?? '') } catch { return [400, { message: 'Invalid transition.' }] as const }
   const active = ['Received', 'Preparing', 'Ready']
   const action = input?.action ?? 'advance'
-  const timed = nextStatus.has(input?.expected)
+  const timed = ['Received', 'Preparing'].includes(input?.expected)
   const valid = active.includes(input?.expected) &&
-    (action === 'cancel' || timed && (action === 'hold' || action === 'resume' ||
-      action === 'advance' && nextStatus.get(input.expected) === input.next))
+    (action === 'cancel' || timed && (action === 'hold' || action === 'resume') ||
+      action === 'advance' && nextStatus.get(input.expected) === input.next)
   if (!valid) return [400, { message: 'Invalid transition.' }] as const
   await connection.beginTransaction()
   try {

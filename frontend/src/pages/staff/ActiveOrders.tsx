@@ -18,7 +18,7 @@ export interface KitchenQueue {
 const columns = [
   { status: 'Received', label: 'New', tone: 'blue', next: 'Preparing', action: 'Start preparing' },
   { status: 'Preparing', label: 'Preparing', tone: 'warn', next: 'Ready', action: 'Mark ready' },
-  { status: 'Ready', label: 'Ready for pickup', tone: 'ok' },
+  { status: 'Ready', label: 'Ready for pickup', tone: 'ok', next: 'Picked up', action: 'Mark picked up' },
 ] as const
 
 export function ActiveOrders({ openId }: { openId?: number }) {
@@ -42,7 +42,7 @@ function KitchenOrders({ openId }: { openId?: number }) {
       await auth.accountRequest(`/api/staff/orders/${order.id}/transition`, {
         method: 'POST', body: JSON.stringify({ expected: order.status, action, next: 'next' in column ? column.next : undefined }),
       })
-      if (action === 'cancel' && openId === order.id) navigate('/staff/orders')
+      if ((action === 'cancel' || column.next === 'Picked up') && openId === order.id) navigate('/staff/orders')
     } catch (error) {
       setActionError(error instanceof Error ? error.message : 'Could not update the ticket.')
     } finally {
@@ -56,10 +56,10 @@ function KitchenOrders({ openId }: { openId?: number }) {
     return <div className="kitchen-actions">
       {'action' in column && <>
         <Button size="sm" disabled={disabled} onClick={() => void transition(order, 'advance')}>{column.action}</Button>
-        <Button size="sm" className={order.held ? 'kitchen-action--resume' : 'kitchen-action--hold'} disabled={disabled}
+        {order.status !== 'Ready' && <Button size="sm" className={order.held ? 'kitchen-action--resume' : 'kitchen-action--hold'} disabled={disabled}
           onClick={() => void transition(order, order.held ? 'resume' : 'hold')}>
           {order.held ? 'Resume normal estimate' : 'Hold'}
-        </Button>
+        </Button>}
       </>}
       <Button size="sm" className="kitchen-action--cancel" disabled={disabled} onClick={() => void transition(order, 'cancel')}>Cancel order</Button>
     </div>

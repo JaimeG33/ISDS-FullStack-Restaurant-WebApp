@@ -93,3 +93,27 @@ test('staff queue returns real booleans for both running and held timers', async
   assert.ok('orders' in body)
   assert.deepEqual(body.orders.map(order => [order.id, order.held]), [[1, false], [2, true]])
 })
+
+test('staff can complete pickup without touching stock and repeated pickup is safe', async () => {
+  const statements: string[] = []
+  let status = 'Ready'
+  const connection = {
+    execute: async (sql: string, args: unknown[]) => {
+      statements.push(sql)
+      if (sql.includes('FROM EMPLOYEE')) return [[{ EmployeeID: 2, role: 'Cook' }]]
+      if (sql.includes('FOR UPDATE')) return [[{ Stat: status, HeldRemainingMs: null }]]
+      if (sql.startsWith('UPDATE')) status = String(args[0])
+      return [{ affectedRows: 1 }]
+    },
+    beginTransaction: async () => {},
+    commit: async () => {},
+    rollback: async () => {},
+  } as unknown as PoolConnection
+  const body = JSON.stringify({ expected: 'Ready', action: 'advance', next: 'Picked up' })
+  assert.deepEqual(await kitchenRequest(connection, 'cook', 'POST', '/api/staff/orders/3/transition', body), [200, {status:'Picked up'}])
+  assert.ok(statements.every(sql => !sql.includes('INVENTORY')))
+  assert.match(statements[3], /INSERT INTO KITCHEN_ORDER_TRANSITION/)
+  statements.length = 0
+  assert.deepEqual(await kitchenRequest(connection, 'cook', 'POST', '/api/staff/orders/3/transition', body), [200, {status:'Picked up'}])
+  assert.equal(statements.length, 2)
+})
