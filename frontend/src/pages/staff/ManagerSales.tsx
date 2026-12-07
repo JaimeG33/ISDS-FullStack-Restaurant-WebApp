@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react'
 import type { ManagerRequest } from './ManagerWorkspace'
+import { InventoryUsageReport } from './InventoryUsageReport'
+import { SalesReports } from './SalesReports'
+import { downloadCsv } from '../../lib/csv'
 
-type Sale = {
-  id:number; day:string; status:string; test:boolean; subtotal:string; tax:string; total:string; approved:string; hasApproval:boolean
+export type Sale = {
+  id:number; placedAt:string; day:string; status:string; test:boolean; subtotal:string; tax:string; total:string; approved:string; hasApproval:boolean
   readySeconds:number|null
   lines:{item:string;variant:string;quantity:number;total:string;changes:{ingredient:string;quantity:string}[]}[]
 }
@@ -76,21 +79,30 @@ export function ManagerSales({request,reports}:{request:ManagerRequest;reports:b
     }
   }
   function exportCsv() {
-    const rows = [
+    downloadCsv(`burgerlab-sales-${start}-${end}.csv`,[
+      ['Sales summary',`${start} through ${end} (America/Los_Angeles)`],
+      ['Merchandise sales',(summary.revenue/100).toFixed(2)],
+      ['Tax',(summary.tax/100).toFixed(2)],
+      ['Fulfilled orders',summary.orderCount],
+      ['Average order',summary.orderCount ? (summary.revenue/summary.orderCount/100).toFixed(2) : ''],
+      ['Open orders',orders.filter(o=>['Received','Preparing','Ready'].includes(o.status)).length],
+      ['Cancelled orders',orders.filter(o=>o.status==='Cancelled').length],
+      ['Approved simulated payments',(orders.reduce((sum,o)=>sum+cents(o.approved),0)/100).toFixed(2)],
+      ['Previous equal-length period merchandise sales',(previous.revenue/100).toFixed(2)],
+      ['Average minutes to Ready',summary.readyCount ? (summary.readySeconds/summary.readyCount/60).toFixed(1) : ''],
+      ['Orders measured for time to Ready',summary.readyCount],
+      [],
       ['Placement date (America/Los_Angeles)','Merchandise sales'],
       ...[...daily].map(([day,value])=>[day,(value/100).toFixed(2)]),
-      ['Total',(summary.revenue/100).toFixed(2)],
-      ['Tax',(summary.tax/100).toFixed(2)],
-      ['Fulfilled orders',String(summary.orderCount)],
-    ]
-    const url = URL.createObjectURL(new Blob([rows.map(row=>row.join(',')).join('\r\n')],{type:'text/csv'}))
-    const link = document.createElement('a')
-    link.href=url;link.download=`burgerlab-sales-${start}-${end}.csv`;link.click()
-    setTimeout(()=>URL.revokeObjectURL(url),1000)
+    ])
   }
+  const sortedRanks = (rows:Map<string,number>) => [...rows].sort((a,b)=>b[1]-a[1] || a[0].localeCompare(b[0]))
   function ranked(rows:Map<string,number>) {
-    return rows.size ? <ol>{[...rows].sort((a,b)=>b[1]-a[1] || a[0].localeCompare(b[0])).slice(0,10)
+    return rows.size ? <ol>{sortedRanks(rows).slice(0,10)
       .map(([name,count])=><li key={name}>{name} · {count}</li>)}</ol> : <p>No fulfilled orders in this period.</p>
+  }
+  function exportRanked(rows:Map<string,number>,file:string,heading:string,unit:string) {
+    downloadCsv(`burgerlab-${file}-${start}-${end}.csv`,[['Rank',heading,unit],...sortedRanks(rows).map(([name,count],i)=>[i+1,name,count])])
   }
   return <div className="stack-16">
     <div className="card pad-20 stack-10">
@@ -126,7 +138,11 @@ export function ManagerSales({request,reports}:{request:ManagerRequest;reports:b
             {[...daily].map(([day,value])=><tr key={day}><td>{day}</td><td>{money(value)}</td></tr>)}
           </tbody></table>
         </section>
-        <section className="card pad-20"><h2>Best sellers</h2>{ranked(items)}<h2>Most requested changes</h2>{ranked(changes)}</section>
+        <section className="card pad-20"><h2>Best sellers</h2>{ranked(items)}
+          <button type="button" disabled={!items.size} onClick={()=>exportRanked(items,'best-sellers','Item','Quantity sold')}>Export CSV</button>
+          <h2>Most requested changes</h2>{ranked(changes)}
+          <button type="button" disabled={!changes.size} onClick={()=>exportRanked(changes,'requested-changes','Change','Items changed')}>Export CSV</button>
+        </section>
       </div> : <section className="card pad-20 stack-10">
         <h2>Orders</h2>
         {!orders.length && <p>No orders match this period.</p>}
@@ -140,5 +156,7 @@ export function ManagerSales({request,reports}:{request:ManagerRequest;reports:b
         </details>)}
       </section>}
     </>}
+    {reports && data && <SalesReports orders={orders} start={start} end={end} request={request} includeTests={includeTests} revision={revision} />}
+    {reports && <InventoryUsageReport request={request} />}
   </div>
 }

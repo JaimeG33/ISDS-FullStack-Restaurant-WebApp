@@ -15,13 +15,52 @@ function midnightUtc(day: string) {
   return Date.parse(day + 'T00:00:00' + offset)
 }
 
-async function sales(connection: PoolConnection, input: Record<string, unknown>) {
-  const start = midnightUtc(String(input.start))
-  const last = midnightUtc(String(input.end))
-  const nextDay = new Date(Date.parse(String(input.end) + 'T00:00:00Z') + 86400000).toISOString().slice(0,10)
+const sqlTime = (ms: number) => new Date(ms).toISOString().slice(0,19).replace('T',' ')
+
+/** Converts an inclusive Pacific business-date range to a half-open UTC range [start, end). */
+function businessRange(startDay: string, endDay: string) {
+  const start = midnightUtc(startDay)
+  const last = midnightUtc(endDay)
+  const nextDay = new Date(Date.parse(endDay + 'T00:00:00Z') + 86400000).toISOString().slice(0,10)
   const end = midnightUtc(nextDay)
   if (last < start || end - start > 367 * 86400000) throw new ManagerInputError('Choose a date range up to one year.')
-  const sqlTime = (ms: number) => new Date(ms).toISOString().slice(0,19).replace('T',' ')
+  return { start, end }
+}
+
+/** Ingredient usage report: ledger movements in the range, totaled per ingredient by movement type. */
+async function inventoryUsage(connection: PoolConnection, query: string) {
+  const params = new URLSearchParams(query)
+  const startDay = params.get('start') ?? ''
+  const endDay = params.get('end') ?? ''
+  const { start, end } = businessRange(startDay, endDay)
+  const [ingredients] = await connection.query<RowDataPacket[]>(`
+    SELECT   i.IngredientID                                                                                  AS id,
+             i.Name                                                                                          AS name,
+             i.UsageUnit                                                                                     AS unit,
+             COALESCE(b.QuantityOnHandUsageUnits, 0)                                                         AS balance,
+             COALESCE(SUM(CASE WHEN m.MovementType = 'CheckoutConsumption' THEN -m.QuantityChangeUsageUnits END), 0) AS usedByOrders,
+             COALESCE(SUM(CASE WHEN m.MovementType = 'CancellationReturn'  THEN  m.QuantityChangeUsageUnits END), 0) AS returnedByCancels,
+             COALESCE(SUM(CASE WHEN m.MovementType = 'Restock'             THEN  m.QuantityChangeUsageUnits END), 0) AS restocked,
+             COALESCE(SUM(CASE WHEN m.MovementType = 'Correction'          THEN  m.QuantityChangeUsageUnits END), 0) AS corrections,
+             COALESCE(SUM(CASE WHEN m.MovementType NOT IN ('CheckoutConsumption','CancellationReturn','Restock','Correction')
+                               THEN m.QuantityChangeUsageUnits END), 0)                                     AS other,
+             COALESCE(SUM(m.QuantityChangeUsageUnits), 0)                                                    AS netChange
+    FROM     INGREDIENT i
+    LEFT JOIN INVENTORY b
+           ON b.IngredientID = i.IngredientID
+    LEFT JOIN INVENTORY_MOVEMENT m
+           ON m.IngredientID = i.IngredientID
+          AND m.OccurredAt  >= ?
+          AND m.OccurredAt  <  ?
+    WHERE    i.IsActive = 1 OR m.MovementID IS NOT NULL
+    GROUP BY i.IngredientID, i.Name, i.UsageUnit, b.QuantityOnHandUsageUnits
+    ORDER BY i.Name
+  `, [sqlTime(start), sqlTime(end)])
+  return { start: startDay, end: endDay, ingredients }
+}
+
+async function sales(connection: PoolConnection, input: Record<string, unknown>) {
+  const { start, end } = businessRange(String(input.start), String(input.end))
   const [rows] = await connection.execute<RowDataPacket[]>(`
     SELECT o.OrderID AS id, DATE_FORMAT(o.OrderDate,'%Y-%m-%dT%H:%i:%sZ') AS placedAt,
       o.Stat AS status, o.SubTotal AS subtotal, o.Tax AS tax, o.Total AS total, o.IsTestOrder AS test,
@@ -67,6 +106,8 @@ export async function managerRequest(connection: PoolConnection, subject: string
     if(method==='GET'&&key==='setup')return [200,await setup(connection,employee.EmployeeID)] as const
     const item=/^items\/([1-9]\d*)$/.exec(key)
     if(method==='GET'&&(item||['overview','images','ingredients'].includes(key)))return [200,await readMenu(connection,key)] as const
+    if (method === 'GET' && path === '/api/manager/inventory' && new URLSearchParams(query).get('section') === 'usage')
+      return [200,await inventoryUsage(connection, query)] as const
     if (method === 'GET' && path === '/api/manager/inventory') return [200,{ employee, ...(await inventory(connection, query)) }] as const
     if (method !== 'POST') return [404,{ message:'Route not found.' }] as const
     let input
