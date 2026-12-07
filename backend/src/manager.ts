@@ -1,4 +1,4 @@
-import { listAccounts, grantAccess } from './manager-accounts.js'
+import { type Directory, listAccounts, grantAccess } from './manager-accounts.js'
 import {setup} from './menu-setup.js'
 import {mediaRequest} from './menu-media.js'
 import type { PoolConnection, RowDataPacket } from 'mysql2/promise'
@@ -95,7 +95,7 @@ async function sales(connection: PoolConnection, input: Record<string, unknown>)
   return { orders: [...orders.values()].map(order => ({...order, lines:[...order.lines.values()]})) }
 }
 
-export async function managerRequest(connection: PoolConnection, subject: string, method: string, path: string, raw?: string, query = '') {
+export async function managerRequest(connection: PoolConnection, subject: string, method: string, path: string, raw?: string, query = '', directory?: Directory) {
   const [employees] = await connection.execute<RowDataPacket[]>(
     "SELECT EmployeeID, CONCAT(FName,' ',LName) AS name, Position AS role FROM EMPLOYEE WHERE AuthSubjectID=? LIMIT 2",[subject],
   )
@@ -103,7 +103,8 @@ export async function managerRequest(connection: PoolConnection, subject: string
   if (employees.length !== 1 || employee.role !== 'Manager') return [403,{ message:'Manager access is required.' }] as const
   try {
     if (method === 'GET' && path === '/api/manager/session') return [200,{ employee }] as const
-    if (method === 'GET' && path === '/api/manager/accounts') return [200, await listAccounts(connection)] as const
+    if (path === '/api/manager/accounts' && !directory) return [403, { message: 'Directory required.' }] as const
+    if (directory && method === 'GET' && path === '/api/manager/accounts') return [200, await listAccounts(connection, directory)] as const
     const key=path.startsWith('/api/manager/menu/')?path.slice('/api/manager/menu/'.length):''
     if(method==='GET'&&key==='setup')return [200,await setup(connection,employee.EmployeeID)] as const
     const item=/^items\/([1-9]\d*)$/.exec(key)
@@ -115,7 +116,7 @@ export async function managerRequest(connection: PoolConnection, subject: string
     let input
     try { input = JSON.parse(raw ?? '') } catch { throw new ManagerInputError('Invalid request.') }
     if (!input || typeof input !== 'object' || Array.isArray(input)) throw new ManagerInputError('Invalid request.')
-    if (path === '/api/manager/accounts') return [200, await grantAccess(connection, subject, input)] as const
+    if (directory && path === '/api/manager/accounts') return [200, await grantAccess(connection, subject, input, directory)] as const
     if(key==='setup')return [200,await setup(connection,employee.EmployeeID,input)] as const
     if(key==='uploads'||key==='uploads/finalize')return [200,await mediaRequest(connection,employee.EmployeeID,key,input)] as const
     if(key==='order'||key==='categories')return [200,await arrange(connection,key,input)] as const

@@ -22,3 +22,6 @@ async function collect(dir, prefix) {
 await collect('dist/linux-runtime/node_modules', 'node_modules')
 await writeFile('dist/burgerlab-checkout-api.zip', zipSync(files))
 console.log('Created backend/dist/burgerlab-checkout-api.zip.')
+await writeFile('dist/burgerlab-accounts-api.zip', zipSync({
+  'accounts-lambda.cjs': await readFile('dist/accounts-lambda.cjs'),
+}))

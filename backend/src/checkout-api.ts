@@ -6,6 +6,7 @@ import { CheckoutValidationError, quoteCheckout, validateCheckoutInput } from '.
 import { CheckoutConflictError, CheckoutDeclinedError, CheckoutNotFoundError, CheckoutProfileRequiredError, getActiveAccountOrders, getGuestReceipt, recoverCheckout, submitSimulatedCheckout, validateCheckoutSubmission } from './checkout-service.js'
 
 interface Request {
+  directory?: import('./manager-accounts.js').Directory
   method: string; path: string; query?: string; origin?: string; requestId: string; body?: string;
   claims?: Record<string, unknown>; accessToken?: string
 }
@@ -48,7 +49,7 @@ export function createCheckoutApi(
         if (typeof subject !== 'string' || !subject) return reply(401, { message: 'Sign in is required.' })
         if ((request.body?.length ?? 0) > 100_000) return reply(400, { message: 'Request too large.' })
         connection = await getConnection()
-        const [status, result] = await managerRequest(connection, subject, request.method, request.path, request.body, request.query)
+        const [status, result] = await managerRequest(connection, subject, request.method, request.path, request.body, request.query, request.directory)
         return reply(status, result)
       }
       if (staffRoute) {

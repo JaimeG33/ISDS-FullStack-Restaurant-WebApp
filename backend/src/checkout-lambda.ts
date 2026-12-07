@@ -6,7 +6,13 @@ import { readFullCatalog } from './database.js'
 const api = createCheckoutApi(readFullCatalog, getCheckoutConnection, undefined, getKitchenConnection)
 export const handler: APIGatewayProxyHandlerV2 = async (event, context) => {
   context.callbackWaitsForEmptyEventLoop = false
+  // Only a direct Lambda invocation can supply this top-level field.
+  // API Gateway keeps browser input in body, headers and query parameters.
+  const { directoryRows } = event as typeof event & {
+    directoryRows?: Awaited<ReturnType<import('./manager-accounts.js').Directory>>
+  }
   return api({
+    directory: directoryRows ? async () => directoryRows : undefined,
     method: event.requestContext.http.method,
     path: event.rawPath,
     query: event.rawQueryString,

@@ -1,30 +1,9 @@
-import { CognitoIdentityProviderClient, paginateListUsers } from '@aws-sdk/client-cognito-identity-provider'
 import type { PoolConnection, RowDataPacket } from 'mysql2/promise'
 import { ManagerConflict, ManagerInputError } from './manager-inventory.js'
 
-const client = new CognitoIdentityProviderClient({})
+export type Directory = typeof import('./directory.js').registrations
 
-export async function registrations(subject?: string) {
-  const UserPoolId = process.env.COGNITO_USER_POOL_ID
-  if (!UserPoolId) throw new Error('Missing registration directory configuration')
-  const users = []
-  for await (const page of paginateListUsers({ client }, {
-    UserPoolId, Filter: subject ? `sub = "${subject}"` : undefined,
-  })) {
-    for (const user of page.Users ?? []) {
-      const attr = (name: string) => user.Attributes?.find(a => a.Name === name)?.Value
-      const id = attr('sub')
-      if (!id) continue
-      const email = attr('email') ?? ''
-      const status = !user.Enabled ? 'Disabled' : user.UserStatus !== 'CONFIRMED' ? 'Pending confirmation'
-        : !email || attr('email_verified') !== 'true' ? 'Email unverified' : 'Active'
-      users.push({ id, email, status })
-    }
-  }
-  return users
-}
-
-export async function listAccounts(connection: PoolConnection, directory = registrations) {
+export async function listAccounts(connection: PoolConnection, directory: Directory) {
   const users = await directory()
   const [profiles] = await connection.query<RowDataPacket[]>(
     'SELECT AuthSubjectID, FName, LName FROM CUSTOMER WHERE AuthSubjectID IS NOT NULL',
@@ -43,7 +22,7 @@ export async function listAccounts(connection: PoolConnection, directory = regis
   return { accounts: accounts.sort((a,b) => a.email.localeCompare(b.email)) }
 }
 
-export async function grantAccess(connection: PoolConnection, actor: string, input: Record<string, unknown>, directory = registrations) {
+export async function grantAccess(connection: PoolConnection, actor: string, input: Record<string, unknown>, directory: Directory) {
   const { id, email, role } = input
   if (typeof id !== 'string' || !/^[\w-]{1,128}$/.test(id) || id === actor ||
       (role !== 'Cook' && role !== 'Manager')) throw new ManagerInputError('Choose another account and a valid staff role.')
