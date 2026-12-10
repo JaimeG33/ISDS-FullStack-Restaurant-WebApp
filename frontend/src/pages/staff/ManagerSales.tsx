@@ -42,23 +42,23 @@ export function ManagerSales({request,reports}:{request:ManagerRequest;reports:b
     period==='This month' ? today.slice(0,7)+'-01' :
     period==='This week' ? dayOffset(today,-((new Date(today+'T00:00Z').getUTCDay()+6)%7)) : today
   const end = period==='Custom' ? customEnd : today
+  const length = Math.round((Date.parse(end)-Date.parse(start))/86400000)
+  const invalid = !start || !end ? 'Choose both dates.' : start>end ? 'From must be on or before Through.' :
+    length>365 ? 'Choose a date range up to one year.' : ''
 
   useEffect(()=>{
-    if (!start || !end) return
+    if (invalid) return
     let active = true
-    const length = Math.round((Date.parse(end)-Date.parse(start))/86400000)
-    const first = reports ? dayOffset(start,-length-1) : start
-    void request<{orders:Sale[]}>('sales',{start:first,end,includeTests})
-      .then(({orders})=>{
-        if(active) setData({
-          orders: orders.filter(order=>order.day>=start),
-          previous: orders.filter(order=>order.day<start),
-        })
+    // The previous equal-length period is a separate request, so each request stays within the one-year backend limit.
+    const previousRange = reports ? request<{orders:Sale[]}>('sales',{start:dayOffset(start,-length-1),end:dayOffset(start,-1),includeTests}) : Promise.resolve({orders:[]})
+    void Promise.all([request<{orders:Sale[]}>('sales',{start,end,includeTests}),previousRange])
+      .then(([current,prior])=>{
+        if(active) setData({orders:current.orders,previous:prior.orders})
       })
       .catch(e=>{if(active)setError(e.message)})
     return ()=>{active=false}
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-  },[start,end,includeTests,reports,revision])
+  },[start,end,includeTests,reports,revision,invalid])
 
   const reset = () => {setData(undefined);setError('')}
   const orders = data?.orders ?? []
@@ -97,9 +97,9 @@ export function ManagerSales({request,reports}:{request:ManagerRequest;reports:b
     ])
   }
   const sortedRanks = (rows:Map<string,number>) => [...rows].sort((a,b)=>b[1]-a[1] || a[0].localeCompare(b[0]))
-  function ranked(rows:Map<string,number>) {
+  function ranked(rows:Map<string,number>,empty:string) {
     return rows.size ? <ol>{sortedRanks(rows).slice(0,10)
-      .map(([name,count])=><li key={name}>{name} · {count}</li>)}</ol> : <p>No fulfilled orders in this period.</p>
+      .map(([name,count])=><li key={name}>{name} · {count}</li>)}</ol> : <p>{empty}</p>
   }
   function exportRanked(rows:Map<string,number>,file:string,heading:string,unit:string) {
     downloadCsv(`burgerlab-${file}-${start}-${end}.csv`,[['Rank',heading,unit],...sortedRanks(rows).map(([name,count],i)=>[i+1,name,count])])
@@ -107,18 +107,19 @@ export function ManagerSales({request,reports}:{request:ManagerRequest;reports:b
   return <div className="stack-16">
     <div className="card pad-20 stack-10">
       <label>Placement date range <select value={period} onChange={e=>{reset();setPeriod(e.target.value)}}>
-        {(reports?['Today','Last 7 days','This month']:['Today','This week','Custom']).map(value=><option key={value}>{value}</option>)}
+        {(reports?['Today','Last 7 days','This month','Custom']:['Today','This week','Custom']).map(value=><option key={value} value={value}>{value==='Custom'&&reports?'Custom range':value}</option>)}
       </select></label>
       {period==='Custom' && <>
         <label>From <input type="date" value={customStart} onChange={e=>{reset();setCustomStart(e.target.value)}} /></label>
         <label>Through <input type="date" value={customEnd} onChange={e=>{reset();setCustomEnd(e.target.value)}} /></label>
+        {invalid && <p role="alert">{invalid}</p>}
       </>}
       <label><input type="checkbox" checked={includeTests} onChange={e=>{reset();setIncludeTests(e.target.checked)}} /> Include test orders</label>
       <small>Placement dates use Pacific time. Headline sales reflect picked-up orders with approved simulated payments.</small>
       <button type="button" onClick={()=>{reset();setRevision(n=>n+1)}}>Refresh</button>
     </div>
     {error && <p role="alert">{error}</p>}
-    {!data && !error && start && end && <p role="status">Loading sales…</p>}
+    {!data && !error && !invalid && <p role="status">Loading sales…</p>}
     {data && <>
       <section className="card pad-20 stack-10">
         <h2>Sales summary</h2>
@@ -138,9 +139,9 @@ export function ManagerSales({request,reports}:{request:ManagerRequest;reports:b
             {[...daily].map(([day,value])=><tr key={day}><td>{day}</td><td>{money(value)}</td></tr>)}
           </tbody></table>
         </section>
-        <section className="card pad-20"><h2>Best sellers</h2>{ranked(items)}
+        <section className="card pad-20"><h2>Best sellers</h2>{ranked(items,'No fulfilled orders in this period.')}
           <button type="button" disabled={!items.size} onClick={()=>exportRanked(items,'best-sellers','Item','Quantity sold')}>Export CSV</button>
-          <h2>Most requested changes</h2>{ranked(changes)}
+          <h2>Most requested changes</h2>{ranked(changes,items.size?'No changes were requested on fulfilled orders in this period.':'No fulfilled orders in this period.')}
           <button type="button" disabled={!changes.size} onClick={()=>exportRanked(changes,'requested-changes','Change','Items changed')}>Export CSV</button>
         </section>
       </div> : <section className="card pad-20 stack-10">
